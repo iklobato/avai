@@ -1195,6 +1195,7 @@ that need one summary.
 | `crtsh` | `CrtShEnricher` | DOMAIN | none | 24 |
 | `endoflife` | `EndOfLifeEnricher` | OS_VERSION | none | 168 |
 | `feodo_tracker` | `FeodoTrackerEnricher` | IPV4 | none (feed cached in memory) | 6 |
+| `netapi` | `NetApiEnricher` | IPV4 | none (feed cached in memory) | 6 |
 | `github_advisory` | `GitHubAdvisoryEnricher` | CVE | `GITHUB_TOKEN` | 24 |
 | `greynoise` | `GreyNoiseEnricher` | IPV4 | `GREYNOISE_API_KEY` | 24 |
 | `ipwhois_geo` | `IpwhoisGeoEnricher` | IPV4, IPV6 | none | 168 |

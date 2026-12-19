@@ -14,7 +14,7 @@
 
 `avai` snapshots 26 corners of your host on macOS (21 on Linux) —
 processes, USB, persistence, file integrity, browser extensions, exec
-events — enriches each new finding with up to **17 threat-intel
+events — enriches each new finding with up to **18 threat-intel
 sources** (VirusTotal, MalwareBazaar, URLhaus, CISA KEV, Shodan,
 AbuseIPDB, OSV, NVD, …), and lets a Claude-class LLM tell you which
 ones are worth caring about. Verdicts come back as
@@ -23,7 +23,7 @@ MITRE-aligned category, a confidence, and a one-line remediation.
 
 - No agent contract, no SIEM, no cloud control plane.
 - Dedup by content hash — the same artifact is never sent to the LLM twice.
-- 17 plug-and-play threat-intel sources behind the LLM — see [`.env.example`](.env.example); missing keys disable a source cleanly.
+- 18 plug-and-play threat-intel sources behind the LLM — see [`.env.example`](.env.example); missing keys disable a source cleanly.
 - Read-only Flask + HTMX + Chart.js dashboard on `:8765`.
 - BYO key (`ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`), or swap to any litellm-supported provider.
 
@@ -116,9 +116,9 @@ malware hides, persists, and phones home:
 **confidence**, and a **one‑line remediation**. Bring your own key
 (`ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN`) or any litellm‑supported provider.
 
-**17 threat‑intel sources behind every verdict** — indicators (hash, IP, domain,
+**18 threat‑intel sources behind every verdict** — indicators (hash, IP, domain,
 URL, CVE, package, OS version) are enriched *before* the model sees them:
-VirusTotal · MalwareBazaar · URLhaus · ThreatFox · Feodo Tracker · AbuseIPDB ·
+VirusTotal · MalwareBazaar · URLhaus · ThreatFox · Feodo Tracker · NetAPI · AbuseIPDB ·
 GreyNoise · Shodan InternetDB · CISA KEV · NVD · OSV · GitHub Advisory ·
 CIRCL hashlookup · crt.sh · PhishTank · Google Safe Browsing · endoflife.date
 (plus IP geolocation). Keyless sources always run; keyed ones enable when you add
@@ -157,7 +157,7 @@ Full reference below: [What's collected](#whats-collected-one-line-summary) ·
   you opted into.
 - **Cheap to run.** Content‑hash dedup means each artifact is judged once — a busy
   host doesn't mean a big bill — and cached intel hits skip the network entirely.
-- **Genuinely broad.** 26 host surfaces × 17 intel sources behind a single verdict —
+- **Genuinely broad.** 26 host surfaces × 18 intel sources behind a single verdict —
   the breadth of an EDR without the agent.
 - **Cross‑platform.** macOS and Linux from the same tool.
 - **Open and yours.** MIT‑licensed, auditable, and model‑agnostic — swap to any
@@ -607,7 +607,7 @@ avai monitor --enrich-only virustotal --enrich-only abuseipdb
 ```
 
 Source names: `malware_bazaar` `urlhaus` `threatfox` `circl_hashlookup`
-`shodan_internetdb` `feodo_tracker` `osv` `cisa_kev` `nvd` `endoflife`
+`shodan_internetdb` `feodo_tracker` `netapi` `osv` `cisa_kev` `nvd` `endoflife`
 `crtsh` `virustotal` `abuseipdb` `greynoise` `safe_browsing`
 `phishtank` `github_advisory`.
 
@@ -687,6 +687,7 @@ for a copy-paste template.
 | **Shodan InternetDB** | IPv4 | — | 1 rps | Open ports, CVEs, tags |
 | **URLhaus** (abuse.ch) | URL, domain | `ABUSE_CH_AUTH_KEY` | unlimited | Malware-distribution URLs |
 | **Feodo Tracker** (abuse.ch) | IPv4 | — | unlimited | Botnet C2 IPs (cached feed) |
+| **NetAPI** | IPv4 | — | unlimited | Addresses that attacked honeypot sensors in the last 48 h (cached feed) |
 | **ThreatFox** (abuse.ch) | IPv4 / domain / URL / hash | `ABUSE_CH_AUTH_KEY` | unlimited | Mixed IOC search |
 | **OSV.dev** | CVE, package | — | unlimited | Open-source advisories |
 | **CISA KEV** | CVE | — | static feed | Actively-exploited CVEs |
