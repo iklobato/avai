@@ -46,6 +46,11 @@ class FeedEnricher(Enricher, Generic[FeedEntry]):
     def index(self, body: Any) -> dict[str, FeedEntry]:
         """The feed's entries keyed by the indicator value they describe."""
 
+    def decode(self, response: Any) -> Any:
+        """The feed body handed to :meth:`index`: JSON unless a source
+        downloads another format."""
+        return response.json()
+
     def _refresh(self) -> None:
         now = time.monotonic()
         with self._lock:
@@ -53,5 +58,5 @@ class FeedEnricher(Enricher, Generic[FeedEntry]):
                 return
             response = self._http.get(self.feed_url)
             response.raise_for_status()
-            self._index = self.index(response.json())
+            self._index = self.index(self.decode(response))
             self._fetched_at = now

@@ -348,7 +348,7 @@ class TestRegistry:
     def test_discovers_at_least_the_advertised_sources(self) -> None:
         catalog = EnricherCatalog.of_sources(logging.getLogger("test"))
         names = {c.name for c in catalog.classes()}
-        # The 17 we shipped — assert presence so a missing source
+        # The 18 we shipped — assert presence so a missing source
         # surfaces as a test failure rather than a silent regression.
         expected = {
             "malware_bazaar",
@@ -356,6 +356,7 @@ class TestRegistry:
             "shodan_internetdb",
             "urlhaus",
             "feodo_tracker",
+            "netapi",
             "threatfox",
             "osv",
             "cisa_kev",

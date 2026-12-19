@@ -273,6 +273,44 @@ class TestFeodoTracker:
 
 
 # ---------------------------------------------------------------------------
+# NetAPI — cached CSV feed
+# ---------------------------------------------------------------------------
+
+NETAPI_CSV = (
+    "ip,first_seen,last_seen,category,top_threat,threats,country,asn,as_name,sensors\n"
+    '9.9.9.9,2026-12-18T08:21:39Z,2026-12-18T12:51:27Z,C,ms17-010-exploit,'
+    'ms17-010-exploit|ssh-bruteforce,TH,23969,"TOT-NET - TOT Public Company Limited",2\n'
+)
+
+
+class TestNetApi:
+    def _enricher(self, http):
+        from avai.enrichers.sources.netapi import NetApiEnricher
+
+        return NetApiEnricher.create(http, dict(os.environ))
+
+    def test_ip_in_feed_returns_suspicious(self) -> None:
+        e = self._enricher(_FakeHttp(_FakeResp(text=NETAPI_CSV)))
+        ev = e.fetch(Indicator(IndicatorType.IPV4, "9.9.9.9"))
+        assert ev is not None
+        assert ev.verdict_hint is VerdictHint.SUSPICIOUS
+        assert "ms17-010-exploit" in ev.summary
+        assert ev.details["country"] == "TH"
+        assert ev.details["threats"] == "ms17-010-exploit|ssh-bruteforce"
+
+    def test_ip_not_in_feed_returns_none(self) -> None:
+        e = self._enricher(_FakeHttp(_FakeResp(text=NETAPI_CSV)))
+        assert e.fetch(Indicator(IndicatorType.IPV4, "1.1.1.1")) is None
+
+    def test_feed_is_only_fetched_once_per_ttl(self) -> None:
+        http = _FakeHttp(_FakeResp(text=NETAPI_CSV))
+        e = self._enricher(http)
+        e.fetch(Indicator(IndicatorType.IPV4, "9.9.9.9"))
+        e.fetch(Indicator(IndicatorType.IPV4, "1.1.1.1"))
+        assert len(http.calls) == 1
+
+
+# ---------------------------------------------------------------------------
 # NVD
 # ---------------------------------------------------------------------------
 

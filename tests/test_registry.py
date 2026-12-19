@@ -51,8 +51,8 @@ class TestDiscoverEnricherClasses:
     def test_returns_all_known_sources(self) -> None:
         catalog = EnricherCatalog.of_sources(logging.getLogger("test"))
         names = {c.name for c in catalog.classes()}
-        # Expected total: 10 keyless + 3 abuse.ch + 6 keyed = 19.
-        assert len(names) == 19
+        # Expected total: 11 keyless + 3 abuse.ch + 6 keyed = 20.
+        assert len(names) == 20
         # Spot-check membership.
         assert {"malware_bazaar", "virustotal", "cisa_kev", "ipwhois_geo"}.issubset(
             names
@@ -80,12 +80,13 @@ class TestBuildDefaultChain:
 
     def test_with_no_tokens_only_keyless_sources_register(self, engine) -> None:
         chain = self.build(engine)
-        # 10 keyless enrichers; the rest are gated.
+        # 11 keyless enrichers; the rest are gated.
         assert sorted(chain.sources) == sorted(
             [
                 "circl_hashlookup",
                 "shodan_internetdb",
                 "feodo_tracker",
+                "netapi",
                 "osv",
                 "cisa_kev",
                 "nvd",
@@ -142,4 +143,4 @@ class TestBuildDefaultChain:
         ):
             monkeypatch.setenv(var, "fake")
         chain = self.build(engine)
-        assert len(chain.sources) == 19
+        assert len(chain.sources) == 20
