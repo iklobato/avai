@@ -151,8 +151,12 @@ class SystemMetrics:
 
     def process_table(self, attrs: list[str]) -> Iterator[dict[str, Any]]:
         """One ``attrs`` dict per process; a field psutil may not read
-        comes back as None instead of dropping the process."""
-        for proc in psutil.process_iter(attrs, ad_value=None):
+        comes back as None instead of dropping the process. A name this
+        platform's psutil does not define (``uids`` and ``num_fds`` on
+        Windows) is left out: psutil raises ValueError for it, and
+        ``proc.get`` already reads the missing key as None."""
+        supported = [name for name in attrs if hasattr(psutil.Process, name)]
+        for proc in psutil.process_iter(supported, ad_value=None):
             yield proc.info
 
     def net_if_addrs(self) -> dict[str, Any]:
