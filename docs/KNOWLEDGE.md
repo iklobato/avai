@@ -2,7 +2,7 @@
 
 Read this first. It is the working state of the project: how to run it, how the
 code is laid out, the rules it follows, what was done, what was decided and why,
-what is still open, and what to watch. Last updated 2026-10-27 (UTC).
+what is still open, and what to watch. Last updated 2026-12-23 (UTC).
 
 Deeper material:
 
@@ -240,3 +240,25 @@ In order:
 - DB size against `--max-db-mb` on long runs. Look for `db_rotation: pruned` lines in the monitor log.
 - Cycle time (`run complete` timestamps) and `file_scan duration_ms`.
 - Monitor memory (RSS). It was flat at about 500 MB over an hour; a steady climb would be a leak.
+
+## 11. Windows and Docker checks, 2026-12-23
+
+Host `ssh w` (Windows 11 Pro, user `iklob` is an administrator, key login from the ThinkPad). Branch `fix/alembic-race-cross-platform`.
+
+| Check | Result |
+|---|---|
+| Test suite on Windows (CPython 3.12.16, uv 0.14.0, lock file) | 1178 passed, 64 skipped, 118 s |
+| Test suite on Linux with the CI versions (SQLAlchemy 2.1.6, alembic 1.20.1) | 1241 passed, 1 skipped |
+| Native `avai monitor` on Windows, 3 cycles, `--no-judge`, no YARA pack | `ok=27 failed=0`; only warning is "no usable LLM credentials"; RSS about 263 MB |
+| Native `avai dashboard` on Windows | `GET /` 200 |
+| `iklob1/avai:latest` (0.10.0) fresh volume | `ok=35 failed=0`, healthy, 337 MiB; but the dashboard exited once on the migration race |
+| Rebuilt image with the lock, 24 fresh starts | 0 Tracebacks or `exited:` (before the lock: 4 of 24) |
+
+Bugs found and fixed:
+
+- `ProcessCollector` asked psutil for `uids` and `num_fds`, which Windows lacks, so `processes` failed every cycle (`invalid attr names`). `SystemMetrics.process_table` now drops names `psutil.Process` does not define.
+- Monitor and dashboard migrating a new DB at once crashed the loser. Retrying on the loser's error did not hold (4 of 24 still failed, with 4 different messages), so `BootstrapLock` in `db_bootstrap.py` makes the bootstrap one at a time.
+
+Not covered: macOS (no Mac in this check; `fcntl` is the same path as Linux), root-only collectors on Windows beyond what an administrator session reads, the YARA pack on Windows (fetch it with `python scripts/update_rules.py` first), the LLM judge, live threat-intel APIs, a PyInstaller build, Sentry delivery.
+
+How to repeat on `w` (no git, no winget over ssh): `git ls-files -z | tar --null -T - -cf x.tar`, `scp`, `tar -xf` on the host, then `uv run --frozen --python 3.12 --extra dev pytest -q -p no:cacheprovider tests` with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`. Docker there is Engine inside the WSL distro `dockerhost`; start it with `wsl.exe -d dockerhost -u root -- dockerd` (it does not stay up on its own). Docker Desktop is installed but needs a logged-in user.
