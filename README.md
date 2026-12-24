@@ -57,7 +57,7 @@ The verdict is one rule, the same for the web dashboard and the desktop app:
 | State | When |
 | --- | --- |
 | **At risk** | the monitor is offline (the data is stale), or any active finding is **malicious** |
-| **Needs attention** | an active **suspicious** finding, a risk grade of D or F, or a collector that failed in the last cycle |
+| **Needs attention** | an active **suspicious** finding, a risk grade of D or F, a collector that failed in the last cycle, or the **judge is off** (nothing is classified, so "no threats" would mean nothing) |
 | **Protected** | none of the above (unknown and benign findings do not change the badge) |
 
 A collector whose tool is not installed on the host (for example `trust` from

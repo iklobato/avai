@@ -6,7 +6,7 @@ Snapshot: `feat/dashboard-redesign` @ `65c7975` (2026-12-24). Verified by the fu
 - Stay on Flask, HTMX, Tailwind; no new dependency. One page in zones, no tabs, no side drawer.
 - Dark and sober; color only for risk (red malicious, amber suspicious) and monitor failure.
 - Real-time was discussed and dropped: polling stays (15/30/60 s). Data only lands once per monitor cycle (60 to 300 s), only the auth and exec streams write between cycles.
-- Verdict rule: RISK when the monitor is offline or a finding is malicious; ATTENTION for a suspicious finding, risk grade D or F, or a collector failed in the last cycle; else SAFE. `unknown` does not change the badge.
+- Verdict rule: RISK when the monitor is offline or a finding is malicious; ATTENTION for a suspicious finding, risk grade D or F, a collector failed in the last cycle, or the judge is off (nothing is classified); else SAFE. `unknown` does not change the badge.
 
 ## Where things are
 - Rule: `src/avai/dashboard/verdict.py` (`HostVerdict`, `VerdictInputs`, `HostState`). It used to live in the app-mode branch of `partials/_triage.html` with no test; web mode had no verdict.

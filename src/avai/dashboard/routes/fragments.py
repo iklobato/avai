@@ -167,6 +167,7 @@ class TriageSnapshot:
     alive: bool
     risk: Any
     latest_run: Any
+    judge_on: bool = True
 
 
 class TriageFragment(ServiceView):
@@ -183,14 +184,13 @@ class TriageFragment(ServiceView):
         state = ControlReader().read(session)  # for both alive and the ctrl chips
         risk = RiskView(session).fields()
         latest_run = RunQueries(session).latest_run()
-        alive = MonitorLiveness(self._services.clock).alive(state)
-        snapshot = TriageSnapshot(alive, risk["risk"], latest_run)
+        snapshot = self._snapshot(state, risk["risk"], latest_run)
         inputs = self._inputs(session, snapshot)
         return {
             "risk": risk["risk"],
             "active_malicious": inputs.malicious,
             "active_suspicious": inputs.suspicious,
-            "alive": alive,
+            "alive": snapshot.alive,
             "ctrl": state,
             "latest_run": latest_run,
             "drivers": risk["drivers"],
@@ -198,6 +198,13 @@ class TriageFragment(ServiceView):
             "verdict_state": HostVerdict().state(inputs).value,
             "verdict_reason": HostVerdict().reason(inputs),
         }
+
+    def _snapshot(
+        self, state: dict[str, Any] | None, risk: Any, latest_run: Any
+    ) -> TriageSnapshot:
+        alive = MonitorLiveness(self._services.clock).alive(state)
+        judge_on = state is None or bool(state["judge_enabled"])
+        return TriageSnapshot(alive, risk, latest_run, judge_on)
 
     def _inputs(self, session: Session, snapshot: TriageSnapshot) -> VerdictInputs:
         run = snapshot.latest_run
@@ -207,6 +214,7 @@ class TriageFragment(ServiceView):
             suspicious=self._active(session, Verdict.SUSPICIOUS),
             grade=snapshot.risk.grade if snapshot.risk else None,
             collectors_failed=run.collectors_failed if run else 0,
+            judge_on=snapshot.judge_on,
         )
 
     def _active(self, session: Session, verdict: Verdict) -> int:

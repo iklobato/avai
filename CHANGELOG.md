@@ -5,6 +5,11 @@ All notable changes to **avai** (PyPI: `avai-monitor`, Docker:
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-24
+
+### Changed
+- **The verdict no longer says Protected when the judge is off.** With the judge off nothing is classified, so "no active threats" meant nothing. The band now reads Needs attention, reason "judge is off, findings are not classified". A malicious finding still wins and shows At risk. Found by running the 0.11.1 package on Windows.
+
 ## [0.11.1] - 2026-12-24
 
 ### Fixed
