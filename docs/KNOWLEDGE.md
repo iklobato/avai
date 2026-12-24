@@ -22,7 +22,7 @@ one SQLite file (default `~/.avai/avai.db`). `avai dashboard` is a read-only
 Flask + HTMX page on that file (default port 8765). `avai app` wraps both in a
 desktop window.
 
-- Package: `avai-monitor` on PyPI, current release 0.11.1 (2026-12-24): https://pypi.org/project/avai-monitor/0.11.1/ (0.11.0 and 0.10.0 crash at startup with sentry-sdk 3, see 5.4)
+- Package: `avai-monitor` on PyPI, current release 0.11.2 (2026-12-24): https://pypi.org/project/avai-monitor/0.11.2/ (0.11.0 and 0.10.0 crash at startup with sentry-sdk 3, see 5.4)
 - Docker image: `iklob1/avai` on Docker Hub, https://hub.docker.com/r/iklob1/avai
 - Repo: https://github.com/iklobato/avai
 - Branches: `main` is released, `dev` is the integration branch. Never commit to
@@ -177,6 +177,7 @@ Each one says what it costs if it turns out wrong.
 Releases 0.11.0 and 0.11.1 (2026-12-24):
 - 0.11.0 shipped the dashboard first screen (PR 48), skipped-tool collectors (PR 49) and the Windows and Docker fixes (PR 47). Its image crashed on every command: `TypeError: Unknown option 'send_default_pii'`, because sentry-sdk 3 removed the option and reporting is on by default. The mocked init tests could not see it; `tests/test_observability.py::test_real_init_accepts_every_option_we_pass` now calls the real `sentry_sdk.init`.
 - 0.11.1 (hotfix PR 51) removes the option. Checked: `iklob1/avai:latest` reports 0.11.1, amd64 and arm64 in the manifest, 6 of 6 fresh-volume starts with monitor and dashboard together gave dashboard 200, no traceback, `ok=35 failed=0`; `uv run --with avai-monitor==0.11.1 avai --version` prints 0.11.1.
+- 0.11.2 (PR 54): with the judge off the verdict is Needs attention, not Protected (found by running the 0.11.1 PyPI package on Windows: suite 1222 passed 64 skipped, monitor 3 cycles ok=27, control plane 11 of 11, Docker in WSL 3 of 3). Checked on the final image: Needs attention with reason "judge is off, findings are not classified", no traceback. File scan, YARA, tcpdump flows and auth events are not registered on Windows (`hosts/windows.py` has no `file_scan`).
 - Not done: 0.11.0 and 0.10.0 are not yanked on PyPI (needs the owner's PyPI login). `uv.lock` still names avai-monitor 0.10.0 because a newer local uv rewrites the lock format. The macOS desktop installer job still fails or is cancelled (signing secrets missing).
 - GitHub macOS runners often do not start (jobs cancelled after 15 minutes with no failure): rerun the failed jobs.
 
