@@ -26,6 +26,10 @@
       </a>
     {% endif %}
   {% else %}
-    <p class="px-5 py-8 text-sm text-slate-500">nothing needs action</p>
+    {% if judge_off %}
+      <p class="px-5 py-8 text-sm text-slate-400">the judge is off, so findings are not classified and this queue stays empty</p>
+    {% else %}
+      <p class="px-5 py-8 text-sm text-slate-500">nothing needs action</p>
+    {% endif %}
   {% endif %}
 </div>

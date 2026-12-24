@@ -229,7 +229,12 @@ class ActionQueueFragment(ServiceView):
                 "partials/_action_queue.html",
                 items=found["items"],
                 total=found["total"],
+                judge_off=self._judge_off(session),
             )
+
+    def _judge_off(self, session: Session) -> bool:
+        state = ControlReader().read(session)
+        return state is not None and not state["judge_enabled"]
 
 
 class DbSize:

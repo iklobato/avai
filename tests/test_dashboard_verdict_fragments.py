@@ -18,6 +18,7 @@ from avai.dashboard.serve import DashboardSchema
 from avai.host_monitor.enums import ThreatCategory, Verdict
 from avai.host_monitor.judge import Judgment
 from avai.host_monitor.models import CollectionRun, FileScanRow
+from avai.host_monitor.runtime.row_source import MissingToolError
 from avai.host_monitor.sink import Sink
 from avai.host_monitor.sink_admin import ControlSeed
 
@@ -35,6 +36,7 @@ class Scenario:
     verdicts: tuple[Verdict, ...]
     collectors_failed: int
     grade: str | None = None
+    judge: bool = True
 
 
 class SeededDashboard:
@@ -73,13 +75,19 @@ class SeededDashboard:
             sink.ensure_control_row(
                 ControlSeed(
                     interval=HEARTBEAT_INTERVAL,
-                    judge_enabled=False,
+                    judge_enabled=scenario.judge,
                     enrich_enabled=False,
                 )
             )
             sink.write_heartbeat(
                 pid=HEARTBEAT_PID, status="idle", current_interval=HEARTBEAT_INTERVAL
             )
+
+    def add_missing_tool_error(self, collector: str) -> None:
+        engine = create_engine(f"sqlite:///{self._db}")
+        run = Session(engine).query(CollectionRun).one()
+        error = MissingToolError("trust not found on PATH")
+        Sink.create(engine).write_error(run.run_id, collector, error)
 
     def add_yara_match(self) -> None:
         with Session(create_engine(f"sqlite:///{self._db}")) as session:
@@ -216,6 +224,22 @@ class TestActionQueue:
         body = client.get("/fragments/action-queue").data.decode()
         assert "data-queue-row" not in body
 
+    def test_empty_queue_with_the_judge_off_says_why(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0, judge=False)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/action-queue").data.decode()
+        assert "judge is off" in body
+        assert "nothing needs action" not in body
+
+    def test_empty_queue_with_the_judge_on_says_nothing_needs_action(
+        self, tmp_path: Path
+    ) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0, judge=True)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/action-queue").data.decode()
+        assert "nothing needs action" in body
+        assert "judge is off" not in body
+
     def test_empty_database_renders_an_empty_state(self, tmp_path: Path) -> None:
         scenario = Scenario(alive=False, verdicts=(), collectors_failed=0)
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
@@ -321,6 +345,19 @@ class TestMonitorHealth:
         body = client.get("/fragments/monitor-health").data.decode()
         assert f"1/{COLLECTORS_TOTAL_WITH_TWO_FAILED}" in body
         assert "data-health-failed" in body
+
+    def test_skipped_tool_is_listed_without_red(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
+        seeded = SeededDashboard(tmp_path / "seed.db")
+        client = seeded.app_client(scenario)
+        seeded.add_missing_tool_error("trusted_roots")
+        body = client.get("/fragments/monitor-health").data.decode()
+        listed = re.search(
+            r'<ul class="([^"]*)" aria-label="latest collector errors"', body
+        )
+        assert "trusted_roots" in body
+        assert listed is not None
+        assert "text-red-300" not in listed.group(1)
 
     def test_offline_monitor_is_marked(self, tmp_path: Path) -> None:
         scenario = Scenario(alive=False, verdicts=(), collectors_failed=0)
