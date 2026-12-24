@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, ClassVar
 
 from flask import Blueprint, render_template, request
@@ -11,26 +12,25 @@ from avai.host_monitor.enums import Verdict
 
 from ..control import ControlReader, MonitorLiveness
 from ..queries import (
-    SortOrder,
-    LogDimension,
-    FindingSortKey,
-    AuthSort,
     DEFAULT_PER_PAGE,
     PER_PAGE_OPTIONS,
     AuthEventsPanel,
     AuthQuery,
+    AuthSort,
     DiskOrder,
     DnsPanel,
     DnsQuery,
     FindingFilter,
-    FindingStatus,
     FindingOptions,
+    FindingSortKey,
     FindingsPanel,
     FindingsQuery,
+    FindingStatus,
     FlowQuery,
     FlowsPanel,
     IntegrityPosture,
     LogAggregateQuery,
+    LogDimension,
     LogFilter,
     LogQuery,
     LogsPanel,
@@ -47,12 +47,14 @@ from ..queries import (
     RowFilter,
     RunMark,
     RunQueries,
+    SortOrder,
     StoredJson,
     VerdictQueries,
     VulnerabilitiesPanel,
     VulnQuery,
     YaraPanels,
 )
+from ..verdict import HostVerdict, VerdictInputs
 from . import DashboardServices, ServiceView
 
 
@@ -158,26 +160,42 @@ class IndexView(ServiceView):
 
 
 class TriageFragment(ServiceView):
-    """Above-the-fold triage strip: posture grade, active malicious /
-    suspicious finding counts, and monitor liveness."""
+    """Above-the-fold triage strip: the host verdict, posture grade, active
+    malicious / suspicious finding counts, and monitor liveness."""
 
     methods: ClassVar[list[str]] = ["GET"]
 
     def dispatch_request(self) -> str:
         with self._services.read_session() as session:
-            state = ControlReader().read(session)  # for both alive and the ctrl chips
-            risk = RiskView(session).fields()
-            return render_template(
-                "partials/_triage.html",
-                risk=risk["risk"],
-                active_malicious=self._active(session, Verdict.MALICIOUS),
-                active_suspicious=self._active(session, Verdict.SUSPICIOUS),
-                alive=MonitorLiveness(self._services.clock).alive(state),
-                ctrl=state,
-                latest_run=RunQueries(session).latest_run(),
-                drivers=risk["drivers"],
-                app_mode=self._services.config.app_mode,
-            )
+            return render_template("partials/_triage.html", **self._context(session))
+
+    def _context(self, session: Session) -> dict[str, Any]:
+        state = ControlReader().read(session)  # for both alive and the ctrl chips
+        risk = RiskView(session).fields()
+        latest_run = RunQueries(session).latest_run()
+        alive = MonitorLiveness(self._services.clock).alive(state)
+        inputs = replace(self._inputs(session, risk["risk"], latest_run), alive=alive)
+        return {
+            "risk": risk["risk"],
+            "active_malicious": inputs.malicious,
+            "active_suspicious": inputs.suspicious,
+            "alive": alive,
+            "ctrl": state,
+            "latest_run": latest_run,
+            "drivers": risk["drivers"],
+            "app_mode": self._services.config.app_mode,
+            "verdict_state": HostVerdict().state(inputs).value,
+            "verdict_reason": HostVerdict().reason(inputs),
+        }
+
+    def _inputs(self, session: Session, risk: Any, latest_run: Any) -> VerdictInputs:
+        return VerdictInputs(
+            alive=True,
+            malicious=self._active(session, Verdict.MALICIOUS),
+            suspicious=self._active(session, Verdict.SUSPICIOUS),
+            grade=risk.grade if risk else None,
+            collectors_failed=latest_run.collectors_failed if latest_run else 0,
+        )
 
     def _active(self, session: Session, verdict: Verdict) -> int:
         query = FindingsQuery(filters=FindingFilter(verdict=verdict), page=Page(1, 1))

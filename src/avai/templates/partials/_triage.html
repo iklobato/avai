@@ -13,14 +13,7 @@
 
 {% if app_mode %}
 {# ===== antivirus protection home (app mode) ===== #}
-{% set bad_grade = risk and risk.grade in ['D','F'] %}
-{% if (not alive) or active_malicious %}
-  {% set state = 'at_risk' %}
-{% elif active_suspicious or bad_grade %}
-  {% set state = 'needs_attention' %}
-{% else %}
-  {% set state = 'protected' %}
-{% endif %}
+{% set state = {'risk': 'at_risk', 'attention': 'needs_attention', 'safe': 'protected'}[verdict_state] %}
 {% set theme = {
   'protected':       {'ring':'border-emerald-800','glow':'shadow-[0_0_60px_-15px_rgba(16,185,129,0.45)]','txt':'text-emerald-300','dot':'bg-emerald-400','label':'Protected','line':'avai has your back. No active threats and protection is live.'},
   'needs_attention': {'ring':'border-amber-800','glow':'shadow-[0_0_60px_-15px_rgba(245,158,11,0.45)]','txt':'text-amber-300','dot':'bg-amber-400','label':'Needs attention','line':'avai found things worth a look. Review the items below.'},
@@ -76,6 +69,7 @@
       </div>
       <p class="mt-1.5 text-sm text-slate-400 leading-relaxed">
         {{ risk.explanation if (risk and risk.explanation) else t.line }}
+        <span class="block text-xs text-slate-400 mt-1" data-verdict-reason>{{ verdict_reason }}</span>
       </p>
     </div>
 
@@ -145,6 +139,20 @@
 </section>
 
 {% else %}
+{# ===== verdict band (web dashboard): the one-line answer, then the strip ===== #}
+{% set band = {
+  'safe':      {'label': 'Protected',       'ring': 'border-slate-800',  'txt': 'text-slate-200', 'dot': 'bg-slate-500'},
+  'attention': {'label': 'Needs attention', 'ring': 'border-amber-800',  'txt': 'text-amber-300', 'dot': 'bg-amber-400'},
+  'risk':      {'label': 'At risk',         'ring': 'border-red-800',    'txt': 'text-red-300',   'dot': 'bg-red-500'},
+}[verdict_state] %}
+<div role="status" aria-label="host verdict"
+     class="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 bg-slate-900 border {{ band.ring }} rounded-lg px-5 py-3">
+  <span class="inline-flex items-center gap-2 text-lg font-semibold {{ band.txt }}">
+    <span class="w-2.5 h-2.5 rounded-full {{ band.dot }}" aria-hidden="true"></span>{{ band.label }}
+  </span>
+  <span class="text-sm text-slate-400" data-verdict-reason>{{ verdict_reason }}</span>
+</div>
+
 {# ===== slim operator strip (web dashboard) ===== #}
 <div class="bg-slate-900 border border-slate-800 rounded-lg px-5 py-4
             flex flex-wrap items-center gap-x-10 gap-y-4">
