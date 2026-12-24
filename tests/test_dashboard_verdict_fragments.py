@@ -175,6 +175,74 @@ class TestActionQueue:
         assert "nothing needs action" in response.data.decode()
 
 
+PREVIOUS_FRAGMENTS = (
+    "header-meta",
+    "triage",
+    "control",
+    "overview",
+    "resources",
+    "incident",
+    "vulnerabilities",
+    "log-summary",
+    "logs",
+    "risk",
+    "verdicts",
+    "sysint",
+    "findings",
+    "network",
+    "collection",
+    "persistence",
+    "file-scan",
+    "auth-events",
+)
+
+
+INVESTIGATION_SECTIONS = 13
+
+
+class TestFirstScreen:
+    def _page(self, tmp_path: Path) -> str:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        return client.get("/").data.decode()
+
+    def test_first_grid_holds_the_queue_and_the_health(self, tmp_path: Path) -> None:
+        page = self._page(tmp_path)
+        first_grid = page.index("data-first-screen")
+        assert first_grid < page.index("/fragments/action-queue")
+        assert first_grid < page.index("/fragments/monitor-health")
+        assert page.index("/fragments/monitor-health") < page.index("<details")
+
+    def test_every_previous_fragment_is_still_on_the_page(self, tmp_path: Path) -> None:
+        page = self._page(tmp_path)
+        missing = [
+            name for name in PREVIOUS_FRAGMENTS if f"/fragments/{name}" not in page
+        ]
+        assert missing == []
+
+    def test_investigation_sections_start_collapsed(self, tmp_path: Path) -> None:
+        page = self._page(tmp_path)
+        assert page.count("<details") == INVESTIGATION_SECTIONS
+        assert "<details open" not in page
+
+    def test_every_summary_carries_a_badge_and_aria(self, tmp_path: Path) -> None:
+        page = self._page(tmp_path)
+        assert page.count("<summary") == page.count("data-section-badge")
+        assert "aria-controls" in page
+
+    def test_badges_fragment_reports_active_findings(self, tmp_path: Path) -> None:
+        scenario = Scenario(
+            alive=True,
+            verdicts=(Verdict.SUSPICIOUS, Verdict.MALICIOUS),
+            collectors_failed=0,
+        )
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/badges").data.decode()
+        assert 'id="badge-findings"' in body
+        assert 'hx-swap-oob="true"' in body
+        assert ">2<" in body
+
+
 TWO_FAILED = 2
 COLLECTORS_TOTAL_WITH_TWO_FAILED = 3
 

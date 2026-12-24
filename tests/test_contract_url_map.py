@@ -61,6 +61,7 @@ EXPECTED_RULES = frozenset(
         ("/fragments/sysint", "fragments.fragment_sysint", ("GET",)),
         ("/fragments/action-queue", "fragments.fragment_action_queue", ("GET",)),
         ("/fragments/monitor-health", "fragments.fragment_monitor_health", ("GET",)),
+        ("/fragments/badges", "fragments.fragment_badges", ("GET",)),
         ("/fragments/triage", "fragments.fragment_triage", ("GET",)),
         ("/fragments/verdicts", "fragments.fragment_verdicts", ("GET",)),
         ("/fragments/vulnerabilities", "fragments.fragment_vulnerabilities", ("GET",)),

@@ -1,0 +1,4 @@
+{# Out-of-band badge updates for the collapsed sections. Red only when a
+   malicious finding exists; otherwise neutral. #}
+<span hx-swap-oob="true" id="badge-findings" data-section-badge
+      class="normal-case tracking-normal tabular-nums {{ 'text-red-300' if malicious else 'text-slate-400' }}">{{ findings if findings else '' }}</span>

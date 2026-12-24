@@ -206,7 +206,7 @@
       <div class="max-w-screen-2xl mx-auto px-6 flex items-center gap-1 overflow-x-auto
                   text-[11px] uppercase tracking-wider text-slate-400">
         {% set jump_links = [
-          ('control', 'control'), ('resources', 'resources'),
+          ('action-queue', 'queue'), ('control', 'control'), ('resources', 'resources'),
           ('findings', 'findings'), ('network', 'network'),
           ('collection', 'collection'), ('persistence', 'persistence'),
           ('file-scan-panel', 'yara'), ('auth-events', 'auth'),
@@ -248,158 +248,294 @@
              hx-trigger="load, every 30s"
              hx-swap="innerHTML"></section>
 
-    {# ---------- monitor control (pause / scan-now / scanners / settings) ---------- #}
-    <section id="control"
-             class="scroll-mt-28"
-             hx-get="/fragments/control"
-             hx-trigger="load, every 15s"
-             hx-swap="innerHTML">
-      <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic max-w-3xl">
-        loading control…
+    {# ---------- first screen: queue (left) and monitor health + control (right) ---------- #}
+    <div data-first-screen class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+      <section id="action-queue"
+               class="lg:col-span-2 scroll-mt-28"
+               hx-get="/fragments/action-queue"
+               hx-trigger="load, every 15s"
+               hx-swap="innerHTML"></section>
+      <div class="space-y-4">
+        <section id="monitor-health"
+                 hx-get="/fragments/monitor-health"
+                 hx-trigger="load, every 30s"
+                 hx-swap="innerHTML"></section>
+            {# ---------- monitor control (pause / scan-now / scanners / settings) ---------- #}
+            <section id="control"
+                     class="scroll-mt-28"
+                     hx-get="/fragments/control"
+                     hx-trigger="load, every 15s"
+                     hx-swap="innerHTML">
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic max-w-3xl">
+                loading control…
+              </div>
+            </section>
       </div>
-    </section>
+    </div>
 
-    {# ---------- overview ---------- #}
-    <section id="overview"
-             hx-get="/fragments/overview"
-             hx-trigger="load, every 30s"
-             hx-swap="innerHTML"
-             class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-      <div class="col-span-full text-slate-500 italic">loading overview…</div>
-    </section>
+    <h2 class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">investigate</h2>
 
-    {# ---------- system resources (memory / swap / cpu / load / disk + trends) ---------- #}
-    <section id="resources"
-             class="scroll-mt-28"
-             hx-get="/fragments/resources"
-             hx-trigger="load, every 30s"
-             hx-swap="innerHTML">
-      <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
-        loading system resources…
+    <details id="sec-overview" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-overview-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>overview</span>
+        <span data-section-badge id="badge-overview" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-overview-body" class="p-4 space-y-4">
+            {# ---------- overview ---------- #}
+            <section id="overview"
+                     hx-get="/fragments/overview"
+                     hx-trigger="load, every 30s"
+                     hx-swap="innerHTML"
+                     class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div class="col-span-full text-slate-500 italic">loading overview…</div>
+            </section>
       </div>
-    </section>
+    </details>
 
-    {# ---------- incident digest (LLM-written attack-story from active findings) ---------- #}
-    <section id="incident"
-             hx-get="/fragments/incident"
-             hx-trigger="load, every 60s"
-             hx-swap="innerHTML">
-      <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
-        loading incident digest…
+    <details id="sec-resources" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-resources-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>system resources</span>
+        <span data-section-badge id="badge-resources" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-resources-body" class="p-4 space-y-4">
+            {# ---------- system resources (memory / swap / cpu / load / disk + trends) ---------- #}
+            <section id="resources"
+                     class="scroll-mt-28"
+                     hx-get="/fragments/resources"
+                     hx-trigger="load, every 30s"
+                     hx-swap="innerHTML">
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
+                loading system resources…
+              </div>
+            </section>
       </div>
-    </section>
+    </details>
 
-    {# ---------- vulnerabilities (CVE / EOL — patch me) ---------- #}
-    <section id="vulnerabilities"
-             hx-get="/fragments/vulnerabilities"
-             hx-trigger="load, every 60s"
-             hx-include="#vulnerabilities-filters"
-             hx-swap="innerHTML">
-      <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
-        loading vulnerabilities…
+    <details id="sec-incident" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-incident-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>incident digest</span>
+        <span data-section-badge id="badge-incident" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-incident-body" class="p-4 space-y-4">
+            {# ---------- incident digest (LLM-written attack-story from active findings) ---------- #}
+            <section id="incident"
+                     hx-get="/fragments/incident"
+                     hx-trigger="load, every 60s"
+                     hx-swap="innerHTML">
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
+                loading incident digest…
+              </div>
+            </section>
       </div>
-    </section>
+    </details>
 
-    {# ---------- log summary (aggregated: top sources & errors) ---------- #}
-    <section id="log-summary"
-             hx-get="/fragments/log-summary"
-             hx-trigger="load, every 60s"
-             hx-include="#log-summary-filters"
-             hx-swap="innerHTML">
-      <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
-        loading log summary…
+    <details id="sec-vulnerabilities" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-vulnerabilities-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>vulnerabilities</span>
+        <span data-section-badge id="badge-vulnerabilities" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-vulnerabilities-body" class="p-4 space-y-4">
+            {# ---------- vulnerabilities (CVE / EOL — patch me) ---------- #}
+            <section id="vulnerabilities"
+                     hx-get="/fragments/vulnerabilities"
+                     hx-trigger="load, every 60s"
+                     hx-include="#vulnerabilities-filters"
+                     hx-swap="innerHTML">
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
+                loading vulnerabilities…
+              </div>
+            </section>
       </div>
-    </section>
+    </details>
 
-    {# ---------- logs (journald + host log files) ---------- #}
-    <section id="logs"
-             hx-get="/fragments/logs"
-             hx-trigger="load, every 60s"
-             hx-include="#logs-filters"
-             hx-swap="innerHTML">
-      <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
-        loading logs…
+    <details id="sec-log-summary" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-log-summary-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>log summary</span>
+        <span data-section-badge id="badge-log-summary" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-log-summary-body" class="p-4 space-y-4">
+            {# ---------- log summary (aggregated: top sources & errors) ---------- #}
+            <section id="log-summary"
+                     hx-get="/fragments/log-summary"
+                     hx-trigger="load, every 60s"
+                     hx-include="#log-summary-filters"
+                     hx-swap="innerHTML">
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
+                loading log summary…
+              </div>
+            </section>
       </div>
-    </section>
+    </details>
 
-    {# ---------- posture score + verdicts + system integrity (one row, equal height) ---------- #}
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-      <div id="risk"
-           hx-get="/fragments/risk"
-           hx-trigger="load, every 60s"
-           hx-swap="innerHTML"></div>
-      <div id="verdicts"
-           hx-get="/fragments/verdicts"
-           hx-trigger="load, every 30s"
-           hx-swap="innerHTML"></div>
-      <div id="sysint"
-           hx-get="/fragments/sysint"
-           hx-trigger="load, every 60s"
-           hx-swap="innerHTML"></div>
-    </section>
-
-    {# ---------- findings (smart table — filters + sort + pagination in partial) ---------- #}
-    <section>
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-300">
-          <span class="h-4 w-1 rounded bg-sky-500/70" aria-hidden="true"></span>findings
-        </h2>
+    <details id="sec-logs" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-logs-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>logs</span>
+        <span data-section-badge id="badge-logs" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-logs-body" class="p-4 space-y-4">
+            {# ---------- logs (journald + host log files) ---------- #}
+            <section id="logs"
+                     hx-get="/fragments/logs"
+                     hx-trigger="load, every 60s"
+                     hx-include="#logs-filters"
+                     hx-swap="innerHTML">
+              <div class="bg-slate-900 border border-slate-800 rounded-lg p-5 text-slate-500 italic">
+                loading logs…
+              </div>
+            </section>
       </div>
-      <div id="findings"
-           class="scroll-mt-28"
-           hx-get="/fragments/findings"
-           hx-trigger="load"
-           hx-swap="innerHTML">
-        <div class="bg-slate-900 border border-slate-800 rounded-lg p-6 text-slate-500 italic">
-          loading findings…
-        </div>
+    </details>
+
+    <details id="sec-posture" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-posture-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>posture</span>
+        <span data-section-badge id="badge-posture" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-posture-body" class="p-4 space-y-4">
+            {# ---------- posture score + verdicts + system integrity (one row, equal height) ---------- #}
+            <section class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+              <div id="risk"
+                   hx-get="/fragments/risk"
+                   hx-trigger="load, every 60s"
+                   hx-swap="innerHTML"></div>
+              <div id="verdicts"
+                   hx-get="/fragments/verdicts"
+                   hx-trigger="load, every 30s"
+                   hx-swap="innerHTML"></div>
+              <div id="sysint"
+                   hx-get="/fragments/sysint"
+                   hx-trigger="load, every 60s"
+                   hx-swap="innerHTML"></div>
+            </section>
       </div>
-    </section>
+    </details>
 
-    {# ---------- network (tabbed: listening / outbound / dns) ---------- #}
-    <section>
-      <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-300 mb-3">
-        <span class="h-4 w-1 rounded bg-sky-500/70" aria-hidden="true"></span>network
-      </h2>
-      <div id="network"
-           class="scroll-mt-28"
-           hx-get="/fragments/network"
-           hx-trigger="load"
-           hx-swap="innerHTML"></div>
-    </section>
+    <details id="sec-findings" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-findings-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>findings</span>
+        <span data-section-badge id="badge-findings" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-findings-body" class="p-4 space-y-4">
+            {# ---------- findings (smart table — filters + sort + pagination in partial) ---------- #}
+            <section>
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-300">
+                  <span class="h-4 w-1 rounded bg-sky-500/70" aria-hidden="true"></span>findings
+                </h2>
+              </div>
+              <div id="findings"
+                   class="scroll-mt-28"
+                   hx-get="/fragments/findings"
+                   hx-trigger="load"
+                   hx-swap="innerHTML">
+                <div class="bg-slate-900 border border-slate-800 rounded-lg p-6 text-slate-500 italic">
+                  loading findings…
+                </div>
+              </div>
+            </section>
+      </div>
+    </details>
 
-    {# ---------- collection health: row counts + recent runs + errors ---------- #}
-    <section>
-      <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-300 mb-3">
-        <span class="h-4 w-1 rounded bg-sky-500/70" aria-hidden="true"></span>collection health
-      </h2>
-      <div id="collection"
-           class="scroll-mt-28"
-           hx-get="/fragments/collection"
-           hx-trigger="load, every 30s"
-           hx-swap="innerHTML"></div>
-    </section>
+    <details id="sec-network" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-network-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>network</span>
+        <span data-section-badge id="badge-network" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-network-body" class="p-4 space-y-4">
+            {# ---------- network (tabbed: listening / outbound / dns) ---------- #}
+            <section>
+              <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-300 mb-3">
+                <span class="h-4 w-1 rounded bg-sky-500/70" aria-hidden="true"></span>network
+              </h2>
+              <div id="network"
+                   class="scroll-mt-28"
+                   hx-get="/fragments/network"
+                   hx-trigger="load"
+                   hx-swap="innerHTML"></div>
+            </section>
+      </div>
+    </details>
 
-    {# ---------- persistence & tampering (ssh keys / hosts / privileges) ---------- #}
-    <section id="persistence"
-             class="scroll-mt-28"
-             hx-get="/fragments/persistence"
-             hx-trigger="load, every 60s"
-             hx-swap="innerHTML"></section>
+    <details id="sec-collection" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-collection-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>collection health</span>
+        <span data-section-badge id="badge-collection" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-collection-body" class="p-4 space-y-4">
+            {# ---------- collection health: row counts + recent runs + errors ---------- #}
+            <section>
+              <h2 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-300 mb-3">
+                <span class="h-4 w-1 rounded bg-sky-500/70" aria-hidden="true"></span>collection health
+              </h2>
+              <div id="collection"
+                   class="scroll-mt-28"
+                   hx-get="/fragments/collection"
+                   hx-trigger="load, every 30s"
+                   hx-swap="innerHTML"></div>
+            </section>
+      </div>
+    </details>
 
-    {# ---------- file scan (YARA ruleset + matches) ---------- #}
-    <section id="file-scan-panel"
-             class="scroll-mt-28"
-             hx-get="/fragments/file-scan"
-             hx-trigger="load, every 60s"
-             hx-swap="innerHTML"></section>
+    <details id="sec-persistence" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-persistence-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>persistence</span>
+        <span data-section-badge id="badge-persistence" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-persistence-body" class="p-4 space-y-4">
+            {# ---------- persistence & tampering (ssh keys / hosts / privileges) ---------- #}
+            <section id="persistence"
+                     class="scroll-mt-28"
+                     hx-get="/fragments/persistence"
+                     hx-trigger="load, every 60s"
+                     hx-swap="innerHTML"></section>
+      </div>
+    </details>
 
-    {# ---------- auth events (unified log stream) ---------- #}
-    <section id="auth-events"
-             class="scroll-mt-28"
-             hx-get="/fragments/auth-events"
-             hx-trigger="load, every 30s"
-             hx-swap="innerHTML"></section>
+    <details id="sec-file-scan" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-file-scan-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>file scan</span>
+        <span data-section-badge id="badge-file-scan" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-file-scan-body" class="p-4 space-y-4">
+            {# ---------- file scan (YARA ruleset + matches) ---------- #}
+            <section id="file-scan-panel"
+                     class="scroll-mt-28"
+                     hx-get="/fragments/file-scan"
+                     hx-trigger="load, every 60s"
+                     hx-swap="innerHTML"></section>
+      </div>
+    </details>
+
+    <details id="sec-auth-events" class="bg-slate-900/40 border border-slate-800 rounded-lg scroll-mt-28">
+      <summary aria-controls="sec-auth-events-body"
+               class="cursor-pointer list-none flex items-center justify-between px-5 py-3 text-xs font-semibold uppercase tracking-widest text-slate-300 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
+        <span>auth events</span>
+        <span data-section-badge id="badge-auth-events" class="normal-case tracking-normal tabular-nums text-slate-500"></span>
+      </summary>
+      <div id="sec-auth-events-body" class="p-4 space-y-4">
+            {# ---------- auth events (unified log stream) ---------- #}
+            <section id="auth-events"
+                     class="scroll-mt-28"
+                     hx-get="/fragments/auth-events"
+                     hx-trigger="load, every 30s"
+                     hx-swap="innerHTML"></section>
+      </div>
+    </details>
+
+    {# severity badges on the collapsed sections: one out-of-band swap, no visible output #}
+    <div hidden hx-get="/fragments/badges" hx-trigger="load, every 60s" hx-swap="none"></div>
 
   </main>
 
@@ -1007,6 +1143,32 @@
         arrow.classList.toggle('text-sky-400', open);
       }
     });
+  </script>
+  <script>
+    // Collapsed sections: keep aria-expanded in step, and open the section that
+    // holds an anchor target so jump links and "see all" still land on content.
+    (function () {
+      function sync(details) {
+        const summary = details.querySelector('summary');
+        if (summary) summary.setAttribute('aria-expanded', details.open ? 'true' : 'false');
+      }
+      document.querySelectorAll('details[id^="sec-"]').forEach(function (details) {
+        sync(details);
+        details.addEventListener('toggle', function () { sync(details); });
+      });
+      function reveal(hash) {
+        if (!hash || hash.length < 2) return;
+        const target = document.getElementById(hash.slice(1));
+        const holder = target && target.closest('details');
+        if (holder && !holder.open) holder.open = true;
+      }
+      document.addEventListener('click', function (event) {
+        const link = event.target.closest('a[href^="#"]');
+        if (link) reveal(link.getAttribute('href'));
+      });
+      window.addEventListener('hashchange', function () { reveal(location.hash); });
+      reveal(location.hash);
+    })();
   </script>
 </body>
 </html>

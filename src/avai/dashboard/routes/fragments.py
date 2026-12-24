@@ -263,6 +263,25 @@ class MonitorHealthFragment(ServiceView):
         return RunQueries(session).collector_errors(latest.run_id)[: self.ERRORS_SHOWN]
 
 
+class BadgesFragment(ServiceView):
+    """Out-of-band badge counts for the collapsed investigation sections.
+    Only findings have a count today; other sections keep an empty badge."""
+
+    methods: ClassVar[list[str]] = ["GET"]
+
+    def dispatch_request(self) -> str:
+        with self._services.read_session() as session:
+            panel = FindingsPanel(session)
+            malicious = FindingFilter(verdict=Verdict.MALICIOUS)
+            return render_template(
+                "partials/_badges.html",
+                findings=panel.findings(FindingsQuery(page=Page(1, 1)))["total"],
+                malicious=panel.findings(
+                    FindingsQuery(filters=malicious, page=Page(1, 1))
+                )["total"],
+            )
+
+
 class HeaderMetaFragment(ServiceView):
     methods: ClassVar[list[str]] = ["GET"]
 
@@ -611,6 +630,7 @@ class FragmentRoutes:
         ("/", "index", IndexView),
         ("/fragments/triage", "fragment_triage", TriageFragment),
         ("/fragments/action-queue", "fragment_action_queue", ActionQueueFragment),
+        ("/fragments/badges", "fragment_badges", BadgesFragment),
         (
             "/fragments/monitor-health",
             "fragment_monitor_health",
