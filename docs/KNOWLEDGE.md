@@ -69,6 +69,7 @@ src/avai/
     models.py         SQLAlchemy tables; migrations live in src/avai/migrations (alembic)
   enrichers/          threat-intel sources (sources/*.py), HttpClient (http.py), EnrichmentChain (chain.py)
   dashboard/          Flask app, routes/, queries/ (one panel class per fragment)
+    verdict.py        HostVerdict: the one rule for the safe / attention / risk badge (tested; the templates only draw it)
   rules/              YARA rules: eicar.yar + vendor/signature-base (gitignored, see 7.5)
 tests/                about 1240 tests, all offline
 ```
