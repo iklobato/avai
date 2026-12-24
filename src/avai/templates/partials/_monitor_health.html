@@ -1,5 +1,5 @@
 {# Monitor health: neutral by default, red only when a collector failed or the
-   monitor is offline. #}
+   monitor is offline. Errors of a skipped tool (not installed) stay grey. #}
 {% set failed = latest_run.collectors_failed if latest_run else 0 %}
 <div class="bg-slate-900 border border-slate-800 rounded-lg h-full">
   <div class="flex items-baseline justify-between px-5 py-3 border-b border-slate-800">
@@ -44,7 +44,7 @@
       {% endif %}
     </dl>
     {% if errors %}
-      <ul class="px-5 pb-4 space-y-1 text-xs text-red-300" aria-label="latest collector errors">
+      <ul class="px-5 pb-4 space-y-1 text-xs {{ 'text-red-300' if failed else 'text-slate-400' }}" aria-label="latest collector errors">
         {% for error in errors %}
           <li class="truncate"><span class="font-mono">{{ error.collector }}</span> · {{ error.message or error.error_class }}</li>
         {% endfor %}
