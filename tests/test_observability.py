@@ -26,7 +26,9 @@ def _clear_env(monkeypatch: pytest.MonkeyPatch):
 
 
 class TestInitSentry:
-    def test_default_initializes_with_bundled_dsn(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_default_initializes_with_bundled_dsn(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         _clear_env(monkeypatch)
         with patch("sentry_sdk.init") as init:
             assert SentryReporting(os.environ).init() is True
@@ -34,9 +36,25 @@ class TestInitSentry:
         kwargs = init.call_args.kwargs
         assert kwargs["dsn"] == _DEFAULT_DSN
         assert kwargs["release"] == f"avai@{__version__}"
-        assert kwargs["send_default_pii"] is False
+        assert "send_default_pii" not in kwargs
 
-    def test_warning_level_promoted_to_issues(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_real_init_accepts_every_option_we_pass(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression guard: sentry-sdk 3 dropped send_default_pii, and the
+        mocked tests above could not see an option the real SDK rejects."""
+        import sentry_sdk
+
+        _clear_env(monkeypatch)
+        monkeypatch.setenv("SENTRY_DSN", "https://key@o0.ingest.invalid/1")
+        try:
+            assert SentryReporting(os.environ).init() is True
+        finally:
+            sentry_sdk.get_client().close(timeout=0)
+
+    def test_warning_level_promoted_to_issues(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         _clear_env(monkeypatch)
         with patch("sentry_sdk.init") as init:
             SentryReporting(os.environ).init()
@@ -48,10 +66,15 @@ class TestInitSentry:
         )
         # The event handler fires at WARNING, not just the default ERROR.
         # sentry-sdk 3 renamed the event handler from _handler to _event_handler
-        handler = getattr(logging_integration, "_event_handler", None) or logging_integration._handler
+        handler = (
+            getattr(logging_integration, "_event_handler", None)
+            or logging_integration._handler
+        )
         assert handler.level == logging.WARNING
 
-    def test_sentry_dsn_overrides_bundled_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_sentry_dsn_overrides_bundled_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         _clear_env(monkeypatch)
         monkeypatch.setenv("SENTRY_DSN", "https://custom@o0.ingest.us.sentry.io/9")
         with patch("sentry_sdk.init") as init:
@@ -59,7 +82,9 @@ class TestInitSentry:
         assert init.call_args.kwargs["dsn"] == "https://custom@o0.ingest.us.sentry.io/9"
 
     @pytest.mark.parametrize("value", ["0", "false", "no", "off", ""])
-    def test_avai_telemetry_falsy_opts_out(self, monkeypatch: pytest.MonkeyPatch, value) -> None:
+    def test_avai_telemetry_falsy_opts_out(
+        self, monkeypatch: pytest.MonkeyPatch, value
+    ) -> None:
         _clear_env(monkeypatch)
         monkeypatch.setenv("AVAI_TELEMETRY", value)
         with patch("sentry_sdk.init") as init:
@@ -73,7 +98,9 @@ class TestInitSentry:
             assert SentryReporting(os.environ).init() is False
         init.assert_not_called()
 
-    def test_telemetry_on_keeps_reporting(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_telemetry_on_keeps_reporting(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         _clear_env(monkeypatch)
         monkeypatch.setenv("AVAI_TELEMETRY", "1")
         with patch("sentry_sdk.init") as init:
