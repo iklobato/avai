@@ -5,6 +5,10 @@ All notable changes to **avai** (PyPI: `avai-monitor`, Docker:
 
 ## [Unreleased]
 
+### Changed
+- **The dashboard opens on what needs action.** The first screen now holds a verdict band (safe, attention or risk, with the reason in one line), an action queue of findings worst first, and a monitor health block. The other 13 panels sit below as collapsed sections; a badge on the title shows the active finding count, red when one is malicious, and a jump link or "see all" opens the section it points to.
+- **The verdict rule lives in one tested class (`HostVerdict`).** It lived in the app-mode template as Jinja with no test, and the web dashboard had no verdict. Risk: the monitor is offline or a finding is malicious. Attention: a suspicious finding, a D or F risk grade, or a collector that failed in the last cycle. Otherwise safe. The web dashboard now shows the same band as the app. Badges also count vulnerabilities and YARA matches.
+
 ### Fixed
 - **The processes collector works on Windows.** It asked psutil for `uids` and `num_fds`, which Windows does not have, so it failed every cycle with `invalid attr names`. Attributes the platform does not define are now left out of the request and read as empty.
 - **The Docker image no longer crashes the dashboard on its first start.** On a new data volume the monitor and the dashboard both migrate the same database, and the loser exited with `table alembic_version already exists`, `expected to match one row`, or a unique-key error; supervisord then restarted it. The two now take turns through a lock file next to the database (`avai.db.bootstrap.lock`; `fcntl` on Linux and macOS, `msvcrt` on Windows). Measured on the image: 4 of 24 fresh starts failed before, 0 of 24 after.

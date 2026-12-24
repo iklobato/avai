@@ -1,0 +1,10 @@
+{# Out-of-band badge updates for the collapsed sections. Red only where the
+   count is a danger signal (a malicious finding, a YARA match); otherwise
+   neutral. An empty string keeps a zero count invisible. #}
+{% macro badge(key, count, danger) %}
+  <span hx-swap-oob="true" id="badge-{{ key }}" data-section-badge
+        class="normal-case tracking-normal tabular-nums {{ 'text-red-300' if danger else 'text-slate-400' }}">{{ count if count else '' }}</span>
+{% endmacro %}
+{{ badge('findings', findings, malicious) }}
+{{ badge('vulnerabilities', vulnerabilities, false) }}
+{{ badge('file-scan', file_scan, file_scan) }}
