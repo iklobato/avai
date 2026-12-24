@@ -150,6 +150,36 @@ class FakeProcesses:
 # ---- psutil-backed collectors -------------------------------------------
 
 
+class WindowsProcess:
+    """A psutil.Process without ``uids`` and ``num_fds``, as on Windows."""
+
+    def pid(self) -> int:
+        return 0
+
+    def name(self) -> str:
+        return ""
+
+
+class RecordingProcessIter:
+    def __init__(self) -> None:
+        self.asked: list[list[str]] = []
+
+    def __call__(self, attrs: list[str], ad_value: None = None) -> list[SimpleNamespace]:
+        self.asked.append(attrs)
+        return []
+
+
+class TestProcessTableAttrs:
+    def test_attrs_psutil_lacks_are_not_requested(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Regression: asking Windows psutil for uids or num_fds raised
+        ValueError and failed the processes collector every cycle."""
+        recorder = RecordingProcessIter()
+        monkeypatch.setattr(psutil, "Process", WindowsProcess)
+        monkeypatch.setattr(psutil, "process_iter", recorder)
+        list(SystemMetrics().process_table(["pid", "uids", "name", "num_fds"]))
+        assert recorder.asked == [["pid", "name"]]
+
+
 class TestProcessCollector:
     def test_row_per_process_with_uid_and_rss(self, monkeypatch: pytest.MonkeyPatch) -> None:
         info = {

@@ -1,0 +1,56 @@
+{# Monitor health: neutral by default, red only when a collector failed or the
+   monitor is offline. Errors of a skipped tool (not installed) stay grey. #}
+{% set failed = latest_run.collectors_failed if latest_run else 0 %}
+<div class="bg-slate-900 border border-slate-800 rounded-lg h-full">
+  <div class="flex items-baseline justify-between px-5 py-3 border-b border-slate-800">
+    <h2 class="text-xs font-semibold uppercase tracking-widest text-slate-300">monitor health</h2>
+    {% if alive %}
+      <span class="inline-flex items-center gap-1.5 text-xs text-slate-400">
+        <span class="w-2 h-2 rounded-full bg-slate-500" aria-hidden="true"></span>online
+      </span>
+    {% else %}
+      <span class="inline-flex items-center gap-1.5 text-xs text-red-300">
+        <span class="w-2 h-2 rounded-full bg-red-500" aria-hidden="true"></span>offline
+      </span>
+    {% endif %}
+  </div>
+  {% if latest_run %}
+    {% set total = latest_run.collectors_ok + failed %}
+    <dl class="px-5 py-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+      <div>
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">collectors</dt>
+        <dd class="font-mono tabular-nums {{ 'text-red-300' if failed else 'text-slate-200' }}"
+            {% if failed %}data-health-failed{% endif %}>{{ latest_run.collectors_ok }}/{{ total }}{% if failed %} · {{ failed }} failed{% endif %}</dd>
+      </div>
+      <div>
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">last cycle</dt>
+        <dd class="font-mono text-slate-200">{{ latest_run.started_at | datetime_fmt }}</dd>
+      </div>
+      {% if resources %}
+        <div>
+          <dt class="text-[10px] uppercase tracking-widest text-slate-500">cpu</dt>
+          <dd class="font-mono tabular-nums text-slate-200">{{ resources.row.cpu_percent }}%</dd>
+        </div>
+        <div>
+          <dt class="text-[10px] uppercase tracking-widest text-slate-500">memory</dt>
+          <dd class="font-mono tabular-nums text-slate-200">{{ resources.row.mem_percent }}%</dd>
+        </div>
+      {% endif %}
+      {% if db_mb is not none %}
+        <div>
+          <dt class="text-[10px] uppercase tracking-widest text-slate-500">database</dt>
+          <dd class="font-mono tabular-nums text-slate-200">{{ db_mb }} MB</dd>
+        </div>
+      {% endif %}
+    </dl>
+    {% if errors %}
+      <ul class="px-5 pb-4 space-y-1 text-xs {{ 'text-red-300' if failed else 'text-slate-400' }}" aria-label="latest collector errors">
+        {% for error in errors %}
+          <li class="truncate"><span class="font-mono">{{ error.collector }}</span> · {{ error.message or error.error_class }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% else %}
+    <p class="px-5 py-8 text-sm text-slate-500">no cycle yet</p>
+  {% endif %}
+</div>

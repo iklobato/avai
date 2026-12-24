@@ -1,0 +1,35 @@
+{# Action queue: what needs a look, worst first. Color lives only in the
+   verdict pill; everything else is neutral. #}
+{% from "partials/_macros.html" import verdict_pill %}
+<div class="bg-slate-900 border border-slate-800 rounded-lg h-full">
+  <div class="flex items-baseline justify-between px-5 py-3 border-b border-slate-800">
+    <h2 class="text-xs font-semibold uppercase tracking-widest text-slate-300">action queue</h2>
+    <span class="text-xs text-slate-500 tabular-nums">{{ total }} active</span>
+  </div>
+  {% if items %}
+    <ul class="divide-y divide-slate-800" aria-label="findings that need action">
+      {% for item in items %}
+        <li data-queue-row class="px-5 py-3 flex items-start gap-3">
+          <div class="shrink-0 pt-0.5">{{ verdict_pill(item.verdict, item.confidence) }}</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm text-slate-200 truncate">{{ item.reasoning or item.collector }}</div>
+            <div class="text-xs text-slate-500 truncate">
+              {{ item.collector }}{% if item.artifact %} · <span class="font-mono">{{ item.artifact }}</span>{% endif %}
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if total > items|length %}
+      <a href="#findings" class="block px-5 py-3 text-xs text-slate-400 hover:text-slate-200 border-t border-slate-800">
+        see all {{ total }} →
+      </a>
+    {% endif %}
+  {% else %}
+    {% if judge_off %}
+      <p class="px-5 py-8 text-sm text-slate-400">the judge is off, so findings are not classified and this queue stays empty</p>
+    {% else %}
+      <p class="px-5 py-8 text-sm text-slate-500">nothing needs action</p>
+    {% endif %}
+  {% endif %}
+</div>

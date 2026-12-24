@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar
 
 from flask import Blueprint, render_template, request
@@ -11,26 +13,25 @@ from avai.host_monitor.enums import Verdict
 
 from ..control import ControlReader, MonitorLiveness
 from ..queries import (
-    SortOrder,
-    LogDimension,
-    FindingSortKey,
-    AuthSort,
     DEFAULT_PER_PAGE,
     PER_PAGE_OPTIONS,
     AuthEventsPanel,
     AuthQuery,
+    AuthSort,
     DiskOrder,
     DnsPanel,
     DnsQuery,
     FindingFilter,
-    FindingStatus,
     FindingOptions,
+    FindingSortKey,
     FindingsPanel,
     FindingsQuery,
+    FindingStatus,
     FlowQuery,
     FlowsPanel,
     IntegrityPosture,
     LogAggregateQuery,
+    LogDimension,
     LogFilter,
     LogQuery,
     LogsPanel,
@@ -47,12 +48,14 @@ from ..queries import (
     RowFilter,
     RunMark,
     RunQueries,
+    SortOrder,
     StoredJson,
     VerdictQueries,
     VulnerabilitiesPanel,
     VulnQuery,
     YaraPanels,
 )
+from ..verdict import HostVerdict, VerdictInputs
 from . import DashboardServices, ServiceView
 
 
@@ -157,31 +160,158 @@ class IndexView(ServiceView):
         return render_template("dashboard.html", app_mode=app_mode)
 
 
+@dataclass(frozen=True)
+class TriageSnapshot:
+    """What the triage strip read from the database besides finding counts."""
+
+    alive: bool
+    risk: Any
+    latest_run: Any
+
+
 class TriageFragment(ServiceView):
-    """Above-the-fold triage strip: posture grade, active malicious /
-    suspicious finding counts, and monitor liveness."""
+    """Above-the-fold triage strip: the host verdict, posture grade, active
+    malicious / suspicious finding counts, and monitor liveness."""
 
     methods: ClassVar[list[str]] = ["GET"]
 
     def dispatch_request(self) -> str:
         with self._services.read_session() as session:
-            state = ControlReader().read(session)  # for both alive and the ctrl chips
-            risk = RiskView(session).fields()
-            return render_template(
-                "partials/_triage.html",
-                risk=risk["risk"],
-                active_malicious=self._active(session, Verdict.MALICIOUS),
-                active_suspicious=self._active(session, Verdict.SUSPICIOUS),
-                alive=MonitorLiveness(self._services.clock).alive(state),
-                ctrl=state,
-                latest_run=RunQueries(session).latest_run(),
-                drivers=risk["drivers"],
-                app_mode=self._services.config.app_mode,
-            )
+            return render_template("partials/_triage.html", **self._context(session))
+
+    def _context(self, session: Session) -> dict[str, Any]:
+        state = ControlReader().read(session)  # for both alive and the ctrl chips
+        risk = RiskView(session).fields()
+        latest_run = RunQueries(session).latest_run()
+        alive = MonitorLiveness(self._services.clock).alive(state)
+        snapshot = TriageSnapshot(alive, risk["risk"], latest_run)
+        inputs = self._inputs(session, snapshot)
+        return {
+            "risk": risk["risk"],
+            "active_malicious": inputs.malicious,
+            "active_suspicious": inputs.suspicious,
+            "alive": alive,
+            "ctrl": state,
+            "latest_run": latest_run,
+            "drivers": risk["drivers"],
+            "app_mode": self._services.config.app_mode,
+            "verdict_state": HostVerdict().state(inputs).value,
+            "verdict_reason": HostVerdict().reason(inputs),
+        }
+
+    def _inputs(self, session: Session, snapshot: TriageSnapshot) -> VerdictInputs:
+        run = snapshot.latest_run
+        return VerdictInputs(
+            alive=snapshot.alive,
+            malicious=self._active(session, Verdict.MALICIOUS),
+            suspicious=self._active(session, Verdict.SUSPICIOUS),
+            grade=snapshot.risk.grade if snapshot.risk else None,
+            collectors_failed=run.collectors_failed if run else 0,
+        )
 
     def _active(self, session: Session, verdict: Verdict) -> int:
         query = FindingsQuery(filters=FindingFilter(verdict=verdict), page=Page(1, 1))
         return FindingsPanel(session).findings(query)["total"]
+
+
+class ActionQueueFragment(ServiceView):
+    """The findings that need a look, worst first: the default findings
+    query already ranks by verdict severity and hides benign ones."""
+
+    methods: ClassVar[list[str]] = ["GET"]
+    QUEUE_LIMIT = 8
+
+    def dispatch_request(self) -> str:
+        with self._services.read_session() as session:
+            query = FindingsQuery(page=Page(1, self.QUEUE_LIMIT))
+            found = FindingsPanel(session).findings(query)
+            return render_template(
+                "partials/_action_queue.html",
+                items=found["items"],
+                total=found["total"],
+                judge_off=self._judge_off(session),
+            )
+
+    def _judge_off(self, session: Session) -> bool:
+        state = ControlReader().read(session)
+        return state is not None and not state["judge_enabled"]
+
+
+class DbSize:
+    """The SQLite file's size in MB; None while the file does not exist."""
+
+    BYTES_PER_MB = 1024 * 1024
+
+    def megabytes(self, path: Path) -> float | None:
+        if not path.exists():
+            return None
+        return round(path.stat().st_size / self.BYTES_PER_MB, 1)
+
+
+class MonitorHealthFragment(ServiceView):
+    """Is the monitor itself fine: liveness, last cycle, collectors, load,
+    database size and the latest collector errors."""
+
+    methods: ClassVar[list[str]] = ["GET"]
+    ERRORS_SHOWN = 3
+
+    def dispatch_request(self) -> str:
+        with self._services.read_session() as session:
+            return render_template(
+                "partials/_monitor_health.html", **self._context(session)
+            )
+
+    def _context(self, session: Session) -> dict[str, Any]:
+        latest = RunQueries(session).latest_run()
+        state = ControlReader().read(session)
+        resources = ResourceQueries(session)
+        return {
+            "latest_run": latest,
+            "alive": MonitorLiveness(self._services.clock).alive(state),
+            "resources": resources.host_resources(latest.run_id) if latest else None,
+            "errors": self._errors(session, latest),
+            "db_mb": DbSize().megabytes(Path(self._services.config.db_path)),
+        }
+
+    def _errors(self, session: Session, latest: Any) -> list[Any]:
+        if latest is None:
+            return []
+        return RunQueries(session).collector_errors(latest.run_id)[: self.ERRORS_SHOWN]
+
+
+class BadgesFragment(ServiceView):
+    """Out-of-band badge counts for the collapsed investigation sections.
+    Counts exist for findings, vulnerabilities and YARA matches, the panels
+    where a number means "something to look at". The rest keep an empty
+    badge: persistence and auth events list rows, not problems."""
+
+    methods: ClassVar[list[str]] = ["GET"]
+
+    def dispatch_request(self) -> str:
+        with self._services.read_session() as session:
+            return render_template("partials/_badges.html", **self._counts(session))
+
+    def _counts(self, session: Session) -> dict[str, int]:
+        panel = FindingsPanel(session)
+        malicious = FindingFilter(verdict=Verdict.MALICIOUS)
+        one = Page(1, 1)
+        latest = RunQueries(session).latest_run()
+        return {
+            "findings": panel.findings(FindingsQuery(page=one))["total"],
+            "malicious": panel.findings(FindingsQuery(filters=malicious, page=one))[
+                "total"
+            ],
+            "vulnerabilities": VulnerabilitiesPanel(session).vulnerabilities(
+                VulnQuery(page=one)
+            )["total"],
+            "file_scan": self._yara_matches(session, latest),
+        }
+
+    def _yara_matches(self, session: Session, latest: Any) -> int:
+        if latest is None:
+            return 0
+        scan = YaraPanels(session).file_scan(latest.run_id, RowFilter())
+        return len(scan["matches"])
 
 
 class HeaderMetaFragment(ServiceView):
@@ -531,6 +661,13 @@ class FragmentRoutes:
     ROUTES = (
         ("/", "index", IndexView),
         ("/fragments/triage", "fragment_triage", TriageFragment),
+        ("/fragments/action-queue", "fragment_action_queue", ActionQueueFragment),
+        ("/fragments/badges", "fragment_badges", BadgesFragment),
+        (
+            "/fragments/monitor-health",
+            "fragment_monitor_health",
+            MonitorHealthFragment,
+        ),
         ("/fragments/header-meta", "fragment_header_meta", HeaderMetaFragment),
         ("/fragments/overview", "fragment_overview", OverviewFragment),
         ("/fragments/risk", "fragment_risk", RiskFragment),

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import Counter
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any, Optional
-
 
 from avai.enrichers import EnrichmentChain, IndicatorExtraction
 
@@ -21,7 +22,6 @@ from .control_loop import (
     ProgressHeartbeat,
 )
 from .coverage import YaraCoverageAssessor
-from .failures import HOST_FAILURES
 from .cycle_steps import (
     CoverageStep,
     CycleStep,
@@ -29,7 +29,7 @@ from .cycle_steps import (
     RiskScoreStep,
     YaraStatusStep,
 )
-from .step_io import StepIO
+from .failures import HOST_FAILURES
 from .finding_stages import (
     BaselineStage,
     BatchOrigin,
@@ -50,7 +50,9 @@ from .investigator import UnknownFindingInvestigator
 from .judge import Judge, NullJudge
 from .narrator import IncidentNarrator
 from .runtime import Clock, Digest, HostIdentity
+from .runtime.row_source import MissingToolError
 from .sink import Sink
+from .step_io import StepIO
 from .streaming import StreamChannel, StreamingSupervisor, SupervisionPolicy
 from .verifier import MaliciousVerdictVerifier
 
@@ -65,6 +67,12 @@ class HostMonitorLog:
     @classmethod
     def logger(cls) -> logging.Logger:
         return logging.getLogger(LOGGER_NAME)
+
+
+class CollectorOutcome(Enum):
+    OK = "ok"
+    FAILED = "failed"
+    SKIPPED = "skipped"
 
 
 @dataclass(frozen=True)
@@ -115,6 +123,29 @@ class CycleControls:
     shutdown_event: threading.Event
 
 
+class CollectorErrors:
+    """Records what a collector raised and says how the cycle counts it."""
+
+    def __init__(self, sink: Sink, log: logging.Logger) -> None:
+        self._sink = sink
+        self._log = log
+
+    def record(self, run_id: str, name: str, exc: Exception) -> CollectorOutcome:
+        self._sink.write_error(run_id, name, exc)
+        if isinstance(exc, MissingToolError):
+            # A tool this host does not have is not a host problem: keep the
+            # reason on record but leave it out of the failed count.
+            self._log.info("collector=%s status=skipped message=%s", name, exc)
+            return CollectorOutcome.SKIPPED
+        self._log.warning(
+            "collector=%s status=failed error=%s message=%s",
+            name,
+            type(exc).__name__,
+            str(exc)[:ERROR_EXCERPT_CHARS],
+        )
+        return CollectorOutcome.FAILED
+
+
 @dataclass(frozen=True)
 class CollectionCycle:
     """One scan: collect every snapshot collector, judge what's new
@@ -156,7 +187,7 @@ class CollectionCycle:
 
     def _collect_all(self, stamp: CycleStamp) -> tuple[int, int]:
         disabled = stamp.settings.disabled_collectors()
-        ok = failed = 0
+        tally: Counter[CollectorOutcome] = Counter()
         for collector in self.config.snapshot_collectors:
             # The first cycle judges every collector via the LLM, which can
             # take minutes; checking here lets Ctrl-C take effect mid-cycle.
@@ -166,23 +197,18 @@ class CollectionCycle:
             if collector.name in disabled:
                 continue
             self.controls.heartbeat.beat()
-            succeeded = self._collect_guarded(collector, stamp)
-            ok, failed = ok + int(succeeded), failed + int(not succeeded)
-        return ok, failed
+            tally[self._collect_guarded(collector, stamp)] += 1
+        return tally[CollectorOutcome.OK], tally[CollectorOutcome.FAILED]
 
-    def _collect_guarded(self, collector: SnapshotCollector, stamp: CycleStamp) -> bool:
+    def _collect_guarded(
+        self, collector: SnapshotCollector, stamp: CycleStamp
+    ) -> CollectorOutcome:
         try:
             self._collect(collector, stamp)
         except HOST_FAILURES as exc:
-            self.config.sink.write_error(stamp.run_id, collector.name, exc)
-            self._log.warning(
-                "collector=%s status=failed error=%s message=%s",
-                collector.name,
-                type(exc).__name__,
-                str(exc)[:ERROR_EXCERPT_CHARS],
-            )
-            return False
-        return True
+            errors = CollectorErrors(self.config.sink, self._log)
+            return errors.record(stamp.run_id, collector.name, exc)
+        return CollectorOutcome.OK
 
     def _collect(self, collector: SnapshotCollector, stamp: CycleStamp) -> None:
         clock = self.config.clock
