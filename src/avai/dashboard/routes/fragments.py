@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, ClassVar
 
 from flask import Blueprint, render_template, request
@@ -218,6 +219,48 @@ class ActionQueueFragment(ServiceView):
                 items=found["items"],
                 total=found["total"],
             )
+
+
+class DbSize:
+    """The SQLite file's size in MB; None while the file does not exist."""
+
+    BYTES_PER_MB = 1024 * 1024
+
+    def megabytes(self, path: Path) -> float | None:
+        if not path.exists():
+            return None
+        return round(path.stat().st_size / self.BYTES_PER_MB, 1)
+
+
+class MonitorHealthFragment(ServiceView):
+    """Is the monitor itself fine: liveness, last cycle, collectors, load,
+    database size and the latest collector errors."""
+
+    methods: ClassVar[list[str]] = ["GET"]
+    ERRORS_SHOWN = 3
+
+    def dispatch_request(self) -> str:
+        with self._services.read_session() as session:
+            return render_template(
+                "partials/_monitor_health.html", **self._context(session)
+            )
+
+    def _context(self, session: Session) -> dict[str, Any]:
+        latest = RunQueries(session).latest_run()
+        state = ControlReader().read(session)
+        resources = ResourceQueries(session)
+        return {
+            "latest_run": latest,
+            "alive": MonitorLiveness(self._services.clock).alive(state),
+            "resources": resources.host_resources(latest.run_id) if latest else None,
+            "errors": self._errors(session, latest),
+            "db_mb": DbSize().megabytes(Path(self._services.config.db_path)),
+        }
+
+    def _errors(self, session: Session, latest: Any) -> list[Any]:
+        if latest is None:
+            return []
+        return RunQueries(session).collector_errors(latest.run_id)[: self.ERRORS_SHOWN]
 
 
 class HeaderMetaFragment(ServiceView):
@@ -568,6 +611,11 @@ class FragmentRoutes:
         ("/", "index", IndexView),
         ("/fragments/triage", "fragment_triage", TriageFragment),
         ("/fragments/action-queue", "fragment_action_queue", ActionQueueFragment),
+        (
+            "/fragments/monitor-health",
+            "fragment_monitor_health",
+            MonitorHealthFragment,
+        ),
         ("/fragments/header-meta", "fragment_header_meta", HeaderMetaFragment),
         ("/fragments/overview", "fragment_overview", OverviewFragment),
         ("/fragments/risk", "fragment_risk", RiskFragment),

@@ -11,6 +11,7 @@ from sqlalchemy import create_engine
 
 from avai.dashboard.app import DashboardApp
 from avai.dashboard.config import DashboardConfig
+from avai.dashboard.serve import DashboardSchema
 from avai.host_monitor.enums import ThreatCategory, Verdict
 from avai.host_monitor.judge import Judgment
 from avai.host_monitor.sink import Sink
@@ -172,3 +173,36 @@ class TestActionQueue:
         response = client.get("/fragments/action-queue")
         assert response.status_code == HTTP_OK
         assert "nothing needs action" in response.data.decode()
+
+
+TWO_FAILED = 2
+COLLECTORS_TOTAL_WITH_TWO_FAILED = 3
+
+
+class TestMonitorHealth:
+    def test_healthy_cycle_shows_all_collectors_ok(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/monitor-health").data.decode()
+        assert "1/1" in body
+        assert "data-health-failed" not in body
+
+    def test_failed_collectors_are_counted_and_marked(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=TWO_FAILED)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/monitor-health").data.decode()
+        assert f"1/{COLLECTORS_TOTAL_WITH_TWO_FAILED}" in body
+        assert "data-health-failed" in body
+
+    def test_offline_monitor_is_marked(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=False, verdicts=(), collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        assert "offline" in client.get("/fragments/monitor-health").data.decode()
+
+    def test_database_without_a_cycle_says_so(self, tmp_path: Path) -> None:
+        db = tmp_path / "bare.db"
+        DashboardSchema().ensure(str(db))
+        app = DashboardApp(DashboardConfig(db_path=str(db))).build()
+        response = app.test_client().get("/fragments/monitor-health")
+        assert response.status_code == HTTP_OK
+        assert "no cycle yet" in response.data.decode()
