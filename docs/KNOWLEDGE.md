@@ -22,7 +22,7 @@ one SQLite file (default `~/.avai/avai.db`). `avai dashboard` is a read-only
 Flask + HTMX page on that file (default port 8765). `avai app` wraps both in a
 desktop window.
 
-- Package: `avai-monitor` on PyPI, current release 0.10.0 (2026-10-27): https://pypi.org/project/avai-monitor/0.10.0/
+- Package: `avai-monitor` on PyPI, current release 0.11.1 (2026-12-24): https://pypi.org/project/avai-monitor/0.11.1/ (0.11.0 and 0.10.0 crash at startup with sentry-sdk 3, see 5.4)
 - Docker image: `iklob1/avai` on Docker Hub, https://hub.docker.com/r/iklob1/avai
 - Repo: https://github.com/iklobato/avai
 - Branches: `main` is released, `dev` is the integration branch. Never commit to
@@ -173,6 +173,12 @@ Each one says what it costs if it turns out wrong.
    - Docker Hub: `0.10.0` and `latest` for amd64 and arm64, both started and checked.
    - GitHub Release https://github.com/iklobato/avai/releases/tag/v0.10.0: Windows `.exe` and Linux `.deb` attached; the macOS job failed at signing as expected.
 4. Bring `main` back into `dev` (the release branch commits exist only on `main` otherwise).
+
+Releases 0.11.0 and 0.11.1 (2026-12-24):
+- 0.11.0 shipped the dashboard first screen (PR 48), skipped-tool collectors (PR 49) and the Windows and Docker fixes (PR 47). Its image crashed on every command: `TypeError: Unknown option 'send_default_pii'`, because sentry-sdk 3 removed the option and reporting is on by default. The mocked init tests could not see it; `tests/test_observability.py::test_real_init_accepts_every_option_we_pass` now calls the real `sentry_sdk.init`.
+- 0.11.1 (hotfix PR 51) removes the option. Checked: `iklob1/avai:latest` reports 0.11.1, amd64 and arm64 in the manifest, 6 of 6 fresh-volume starts with monitor and dashboard together gave dashboard 200, no traceback, `ok=35 failed=0`; `uv run --with avai-monitor==0.11.1 avai --version` prints 0.11.1.
+- Not done: 0.11.0 and 0.10.0 are not yanked on PyPI (needs the owner's PyPI login). `uv.lock` still names avai-monitor 0.10.0 because a newer local uv rewrites the lock format. The macOS desktop installer job still fails or is cancelled (signing secrets missing).
+- GitHub macOS runners often do not start (jobs cancelled after 15 minutes with no failure): rerun the failed jobs.
 
 Known noise: GitGuardian flags a "Generic Password" in an old commit of `tests/test_home_lookup.py` (incident https://dashboard.gitguardian.com/workspace/697954/incidents/17490324). It was the variable name `passwd` for the stdlib `pwd` module, renamed since. No secret was ever there. The maintainer resolved the incident in the GitGuardian dashboard on 2026-10-27. If the check goes red again on a range with commit 8a6193b, it is the same false positive.
 
