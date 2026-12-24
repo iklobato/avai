@@ -202,6 +202,24 @@ class TriageFragment(ServiceView):
         return FindingsPanel(session).findings(query)["total"]
 
 
+class ActionQueueFragment(ServiceView):
+    """The findings that need a look, worst first: the default findings
+    query already ranks by verdict severity and hides benign ones."""
+
+    methods: ClassVar[list[str]] = ["GET"]
+    QUEUE_LIMIT = 8
+
+    def dispatch_request(self) -> str:
+        with self._services.read_session() as session:
+            query = FindingsQuery(page=Page(1, self.QUEUE_LIMIT))
+            found = FindingsPanel(session).findings(query)
+            return render_template(
+                "partials/_action_queue.html",
+                items=found["items"],
+                total=found["total"],
+            )
+
+
 class HeaderMetaFragment(ServiceView):
     methods: ClassVar[list[str]] = ["GET"]
 
@@ -549,6 +567,7 @@ class FragmentRoutes:
     ROUTES = (
         ("/", "index", IndexView),
         ("/fragments/triage", "fragment_triage", TriageFragment),
+        ("/fragments/action-queue", "fragment_action_queue", ActionQueueFragment),
         ("/fragments/header-meta", "fragment_header_meta", HeaderMetaFragment),
         ("/fragments/overview", "fragment_overview", OverviewFragment),
         ("/fragments/risk", "fragment_risk", RiskFragment),

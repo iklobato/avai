@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,7 +26,7 @@ CONFIDENCE = 0.9
 @dataclass(frozen=True)
 class Scenario:
     alive: bool
-    verdict: Verdict | None
+    verdicts: tuple[Verdict, ...]
     collectors_failed: int
 
 
@@ -56,8 +57,9 @@ class SeededDashboard:
     def _seed(self, sink: Sink, scenario: Scenario) -> None:
         run_id, started = sink.start_run("h", HEARTBEAT_INTERVAL)
         sink.end_run(run_id, ok=ONE_COLLECTOR, failed=scenario.collectors_failed)
-        if scenario.verdict is not None:
-            self._judge(sink, scenario.verdict, started)
+        judgments = [self._judgment(verdict, started) for verdict in scenario.verdicts]
+        if judgments:
+            self._judge(sink, judgments, started)
         if scenario.alive:
             sink.ensure_control_row(
                 ControlSeed(
@@ -70,59 +72,103 @@ class SeededDashboard:
                 pid=HEARTBEAT_PID, status="idle", current_interval=HEARTBEAT_INTERVAL
             )
 
-    def _judge(self, sink: Sink, verdict: Verdict, started: str) -> None:
-        content_hash = "a" * HASH_WIDTH
-        sink.write_judgments(
-            [
-                Judgment(
-                    content_hash=content_hash,
-                    collector="launch_items",
-                    verdict=verdict,
-                    category=ThreatCategory.PERSISTENCE,
-                    confidence=CONFIDENCE,
-                    reasoning="seeded",
-                    remediation="x",
-                    model="m",
-                    created_at=started,
-                )
-            ]
+    def _judge(self, sink: Sink, judgments: list[Judgment], started: str) -> None:
+        sink.write_judgments(judgments)
+        hashes = [judgment.content_hash for judgment in judgments]
+        sink.touch_judgments("launch_items", hashes, started)
+
+    def _judgment(self, verdict: Verdict, started: str) -> Judgment:
+        return Judgment(
+            content_hash=uuid.uuid4().hex.ljust(HASH_WIDTH, "a"),
+            collector="launch_items",
+            verdict=verdict,
+            category=ThreatCategory.PERSISTENCE,
+            confidence=CONFIDENCE,
+            reasoning=f"seeded {verdict.value}",
+            remediation="x",
+            model="m",
+            created_at=started,
         )
-        sink.touch_judgments("launch_items", [content_hash], started)
 
 
 class TestTriageVerdict:
     def test_malicious_finding_shows_at_risk(self, tmp_path: Path) -> None:
-        scenario = Scenario(alive=True, verdict=Verdict.MALICIOUS, collectors_failed=0)
+        scenario = Scenario(
+            alive=True, verdicts=(Verdict.MALICIOUS,), collectors_failed=0
+        )
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
         body = client.get("/fragments/triage").data.decode()
         assert "At risk" in body
         assert "1 malicious finding" in body
 
     def test_suspicious_finding_shows_needs_attention(self, tmp_path: Path) -> None:
-        scenario = Scenario(alive=True, verdict=Verdict.SUSPICIOUS, collectors_failed=0)
+        scenario = Scenario(
+            alive=True, verdicts=(Verdict.SUSPICIOUS,), collectors_failed=0
+        )
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
         assert "Needs attention" in client.get("/fragments/triage").data.decode()
 
     def test_failed_collector_shows_needs_attention(self, tmp_path: Path) -> None:
-        scenario = Scenario(alive=True, verdict=None, collectors_failed=ONE_COLLECTOR)
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=ONE_COLLECTOR)
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
         body = client.get("/fragments/triage").data.decode()
         assert "Needs attention" in body
         assert "1 collector failed in the last cycle" in body
 
     def test_offline_monitor_shows_at_risk(self, tmp_path: Path) -> None:
-        scenario = Scenario(alive=False, verdict=None, collectors_failed=0)
+        scenario = Scenario(alive=False, verdicts=(), collectors_failed=0)
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
         assert "At risk" in client.get("/fragments/triage").data.decode()
 
     def test_quiet_host_shows_protected(self, tmp_path: Path) -> None:
-        scenario = Scenario(alive=True, verdict=None, collectors_failed=0)
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
         assert "Protected" in client.get("/fragments/triage").data.decode()
 
     def test_web_mode_shows_the_same_verdict_band(self, tmp_path: Path) -> None:
-        scenario = Scenario(alive=True, verdict=Verdict.MALICIOUS, collectors_failed=0)
+        scenario = Scenario(
+            alive=True, verdicts=(Verdict.MALICIOUS,), collectors_failed=0
+        )
         client = SeededDashboard(tmp_path / "seed.db").web_client(scenario)
         body = client.get("/fragments/triage").data.decode()
         assert "At risk" in body
         assert "1 malicious finding" in body
+
+
+HTTP_OK = 200
+QUEUE_FINDINGS = 12
+QUEUE_LIMIT = 8
+
+
+class TestActionQueue:
+    def test_orders_malicious_then_suspicious_then_unknown(
+        self, tmp_path: Path
+    ) -> None:
+        verdicts = (Verdict.UNKNOWN, Verdict.SUSPICIOUS, Verdict.MALICIOUS)
+        scenario = Scenario(alive=True, verdicts=verdicts, collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/action-queue").data.decode()
+        names = ("malicious", "suspicious", "unknown")
+        order = [body.index(f"seeded {name}") for name in names]
+        assert order == sorted(order)
+
+    def test_caps_the_queue_and_links_to_all(self, tmp_path: Path) -> None:
+        verdicts = (Verdict.SUSPICIOUS,) * QUEUE_FINDINGS
+        scenario = Scenario(alive=True, verdicts=verdicts, collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/action-queue").data.decode()
+        assert body.count("data-queue-row") == QUEUE_LIMIT
+        assert f"see all {QUEUE_FINDINGS}" in body
+
+    def test_benign_findings_stay_out(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=True, verdicts=(Verdict.BENIGN,), collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/action-queue").data.decode()
+        assert "data-queue-row" not in body
+
+    def test_empty_database_renders_an_empty_state(self, tmp_path: Path) -> None:
+        scenario = Scenario(alive=False, verdicts=(), collectors_failed=0)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        response = client.get("/fragments/action-queue")
+        assert response.status_code == HTTP_OK
+        assert "nothing needs action" in response.data.decode()
