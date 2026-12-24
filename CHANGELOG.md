@@ -5,6 +5,11 @@ All notable changes to **avai** (PyPI: `avai-monitor`, Docker:
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-24
+
+### Fixed
+- **avai no longer crashes at startup with sentry-sdk 3.** Version 3 removed the `send_default_pii` option, so `sentry_sdk.init` raised `TypeError: Unknown option 'send_default_pii'` on every start while reporting was on, which is the default. Fresh installs and the Docker image pull the newest SDK, so 0.11.0 and 0.10.0 fail there. The option is gone; PII stays off by its default in both SDK majors. A test now calls the real `sentry_sdk.init`, which the mocked tests could not.
+
 ## [0.11.0] - 2026-12-24
 
 ### Changed
