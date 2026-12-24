@@ -60,7 +60,7 @@ class SentryReporting:
         sentry_sdk.init(
             dsn=dsn,
             release=f"avai@{__version__}",
-            send_default_pii=False,
+            # PII stays off by its default: sentry-sdk 3 removed the option.
             # event_level=WARNING promotes LOG.warning (the tolerated
             # monitor-loop degradations) to issues, on top of ERROR-and-above.
             integrations=[LoggingIntegration(event_level=logging.WARNING)],
