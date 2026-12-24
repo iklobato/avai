@@ -1,7 +1,7 @@
 """The verdict badge rule: one place decides risk, attention or safe.
 
-It used to live inside partials/_triage.html as Jinja, untested and written
-twice (app mode and web mode)."""
+It used to live inside partials/_triage.html as Jinja, untested and only for
+app mode; web mode had no verdict at all."""
 
 from __future__ import annotations
 

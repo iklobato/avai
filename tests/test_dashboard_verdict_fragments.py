@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
 from flask.testing import FlaskClient
 from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from avai.dashboard.app import DashboardApp
 from avai.dashboard.config import DashboardConfig
 from avai.dashboard.serve import DashboardSchema
 from avai.host_monitor.enums import ThreatCategory, Verdict
 from avai.host_monitor.judge import Judgment
+from avai.host_monitor.models import CollectionRun, FileScanRow
 from avai.host_monitor.sink import Sink
 from avai.host_monitor.sink_admin import ControlSeed
 
@@ -22,6 +26,7 @@ HEARTBEAT_INTERVAL = 60
 ONE_COLLECTOR = 1
 HASH_WIDTH = 64
 CONFIDENCE = 0.9
+LOW_SCORE = 30
 
 
 @dataclass(frozen=True)
@@ -29,6 +34,7 @@ class Scenario:
     alive: bool
     verdicts: tuple[Verdict, ...]
     collectors_failed: int
+    grade: str | None = None
 
 
 class SeededDashboard:
@@ -61,6 +67,8 @@ class SeededDashboard:
         judgments = [self._judgment(verdict, started) for verdict in scenario.verdicts]
         if judgments:
             self._judge(sink, judgments, started)
+        if scenario.grade is not None:
+            self._grade(sink, scenario.grade, started)
         if scenario.alive:
             sink.ensure_control_row(
                 ControlSeed(
@@ -72,6 +80,36 @@ class SeededDashboard:
             sink.write_heartbeat(
                 pid=HEARTBEAT_PID, status="idle", current_interval=HEARTBEAT_INTERVAL
             )
+
+    def add_yara_match(self) -> None:
+        with Session(create_engine(f"sqlite:///{self._db}")) as session:
+            run = session.query(CollectionRun).one()
+            session.add(
+                FileScanRow(
+                    run_id=run.run_id,
+                    collected_at=run.started_at,
+                    content_hash="fs1",
+                    path="/usr/bin/evil",
+                    sha256="a" * HASH_WIDTH,
+                    rule="SUSP_Just_EICAR",
+                    namespace="thor",
+                    tags_json="[]",
+                    meta_json="{}",
+                    scan_source="bin_dirs",
+                )
+            )
+            session.commit()
+
+    def _grade(self, sink: Sink, grade: str, started: str) -> None:
+        sink.write_risk_score(
+            {
+                "created_at": started,
+                "score": LOW_SCORE,
+                "grade": grade,
+                "drivers_json": "[]",
+                "explanation": "",
+            }
+        )
 
     def _judge(self, sink: Sink, judgments: list[Judgment], started: str) -> None:
         sink.write_judgments(judgments)
@@ -120,6 +158,17 @@ class TestTriageVerdict:
         scenario = Scenario(alive=False, verdicts=(), collectors_failed=0)
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
         assert "At risk" in client.get("/fragments/triage").data.decode()
+
+    @pytest.mark.parametrize("grade", ["D", "F"])
+    def test_bad_risk_grade_shows_needs_attention(
+        self, tmp_path: Path, grade: str
+    ) -> None:
+        """Regression guard: the grade reaches the verdict through the route."""
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0, grade=grade)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/triage").data.decode()
+        assert "Needs attention" in body
+        assert f"risk grade {grade}" in body
 
     def test_quiet_host_shows_protected(self, tmp_path: Path) -> None:
         scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
@@ -229,6 +278,17 @@ class TestFirstScreen:
         page = self._page(tmp_path)
         assert page.count("<summary") == page.count("data-section-badge")
         assert "aria-controls" in page
+
+    def test_badges_fragment_counts_yara_matches_and_names_vulnerabilities(
+        self, tmp_path: Path
+    ) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
+        seeded = SeededDashboard(tmp_path / "seed.db")
+        client = seeded.app_client(scenario)
+        seeded.add_yara_match()
+        body = client.get("/fragments/badges").data.decode()
+        assert re.search(r'id="badge-file-scan"[^>]*>1<', body)
+        assert 'id="badge-vulnerabilities"' in body
 
     def test_badges_fragment_reports_active_findings(self, tmp_path: Path) -> None:
         scenario = Scenario(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -160,6 +160,15 @@ class IndexView(ServiceView):
         return render_template("dashboard.html", app_mode=app_mode)
 
 
+@dataclass(frozen=True)
+class TriageSnapshot:
+    """What the triage strip read from the database besides finding counts."""
+
+    alive: bool
+    risk: Any
+    latest_run: Any
+
+
 class TriageFragment(ServiceView):
     """Above-the-fold triage strip: the host verdict, posture grade, active
     malicious / suspicious finding counts, and monitor liveness."""
@@ -175,7 +184,8 @@ class TriageFragment(ServiceView):
         risk = RiskView(session).fields()
         latest_run = RunQueries(session).latest_run()
         alive = MonitorLiveness(self._services.clock).alive(state)
-        inputs = replace(self._inputs(session, risk["risk"], latest_run), alive=alive)
+        snapshot = TriageSnapshot(alive, risk["risk"], latest_run)
+        inputs = self._inputs(session, snapshot)
         return {
             "risk": risk["risk"],
             "active_malicious": inputs.malicious,
@@ -189,13 +199,14 @@ class TriageFragment(ServiceView):
             "verdict_reason": HostVerdict().reason(inputs),
         }
 
-    def _inputs(self, session: Session, risk: Any, latest_run: Any) -> VerdictInputs:
+    def _inputs(self, session: Session, snapshot: TriageSnapshot) -> VerdictInputs:
+        run = snapshot.latest_run
         return VerdictInputs(
-            alive=True,
+            alive=snapshot.alive,
             malicious=self._active(session, Verdict.MALICIOUS),
             suspicious=self._active(session, Verdict.SUSPICIOUS),
-            grade=risk.grade if risk else None,
-            collectors_failed=latest_run.collectors_failed if latest_run else 0,
+            grade=snapshot.risk.grade if snapshot.risk else None,
+            collectors_failed=run.collectors_failed if run else 0,
         )
 
     def _active(self, session: Session, verdict: Verdict) -> int:
@@ -265,21 +276,37 @@ class MonitorHealthFragment(ServiceView):
 
 class BadgesFragment(ServiceView):
     """Out-of-band badge counts for the collapsed investigation sections.
-    Only findings have a count today; other sections keep an empty badge."""
+    Counts exist for findings, vulnerabilities and YARA matches, the panels
+    where a number means "something to look at". The rest keep an empty
+    badge: persistence and auth events list rows, not problems."""
 
     methods: ClassVar[list[str]] = ["GET"]
 
     def dispatch_request(self) -> str:
         with self._services.read_session() as session:
-            panel = FindingsPanel(session)
-            malicious = FindingFilter(verdict=Verdict.MALICIOUS)
-            return render_template(
-                "partials/_badges.html",
-                findings=panel.findings(FindingsQuery(page=Page(1, 1)))["total"],
-                malicious=panel.findings(
-                    FindingsQuery(filters=malicious, page=Page(1, 1))
-                )["total"],
-            )
+            return render_template("partials/_badges.html", **self._counts(session))
+
+    def _counts(self, session: Session) -> dict[str, int]:
+        panel = FindingsPanel(session)
+        malicious = FindingFilter(verdict=Verdict.MALICIOUS)
+        one = Page(1, 1)
+        latest = RunQueries(session).latest_run()
+        return {
+            "findings": panel.findings(FindingsQuery(page=one))["total"],
+            "malicious": panel.findings(FindingsQuery(filters=malicious, page=one))[
+                "total"
+            ],
+            "vulnerabilities": VulnerabilitiesPanel(session).vulnerabilities(
+                VulnQuery(page=one)
+            )["total"],
+            "file_scan": self._yara_matches(session, latest),
+        }
+
+    def _yara_matches(self, session: Session, latest: Any) -> int:
+        if latest is None:
+            return 0
+        scan = YaraPanels(session).file_scan(latest.run_id, RowFilter())
+        return len(scan["matches"])
 
 
 class HeaderMetaFragment(ServiceView):
