@@ -37,6 +37,50 @@ MITRE-aligned category, a confidence, and a one-line remediation.
 A read-only Flask + HTMX + Chart.js dashboard on `:8765`. Every panel renders
 from the same SQLite snapshot the monitor writes — no separate control plane.
 
+### First screen: what needs action
+
+Since 0.11 the dashboard opens on the answer, not on a wall of panels. Top to
+bottom: a **verdict band** (protected, needs attention or at risk, with the reason
+in one line), the posture grade with the active malicious and suspicious counts, an
+**action queue** of the findings worth a look (worst first, up to 8, with a "see all"
+link), and a **monitor health** block (collectors ok/total, last cycle, CPU, memory,
+database size and the latest collector errors) next to the monitor control.
+
+![avai first screen, host at risk](docs/images/dashboard-first-screen.png)
+
+On a quiet host the band turns neutral and the queue says so:
+
+![avai first screen, host protected](docs/images/dashboard-first-screen-protected.png)
+
+The verdict is one rule, the same for the web dashboard and the desktop app:
+
+| State | When |
+| --- | --- |
+| **At risk** | the monitor is offline (the data is stale), or any active finding is **malicious** |
+| **Needs attention** | an active **suspicious** finding, a risk grade of D or F, or a collector that failed in the last cycle |
+| **Protected** | none of the above (unknown and benign findings do not change the badge) |
+
+A collector whose tool is not installed on the host (for example `trust` from
+p11-kit) is **skipped**, not counted as failed: the reason stays listed in the
+health block, in grey, and the verdict ignores it. If the LLM judge is off nothing is
+classified, so the queue says that instead of "nothing needs action".
+
+### Investigate: collapsed sections
+
+Everything that used to sit on one long page is now below an **Investigate**
+heading as collapsed sections: overview, system resources, incident digest,
+vulnerabilities, log summary, logs, posture, findings, network, collection health,
+persistence, file scan and auth events. A badge on the title shows the count where
+a number means something to look at: active findings (red when one is malicious),
+vulnerabilities and YARA matches. A jump link or "see all" opens the section it
+points to, and so does a `#sec-findings` style link in the URL.
+
+![avai investigation sections, findings open](docs/images/dashboard-sections-open.png)
+
+The screenshots in this section use synthetic demo data from `tools/seed_demo_db.py`.
+The ones below show the layout before 0.11: the panels are the same, now inside the
+sections above.
+
 ### Dashboard — overview
 
 At-a-glance health: runs stored, collectors in the latest cycle (with any
@@ -665,7 +709,7 @@ The Flask + HTMX dashboard at `:8765` has full filter and pagination on every ta
 - **Auth events** — aggregated by unique `(process, subsystem, message)` pattern with occurrence counts and last-seen timestamps. Filter by subsystem (TCC, securityd, syspolicy, loginwindow, Authorization) or verdict. Sort by count or verdict severity. LLM verdicts appear as patterns are classified.
 - **TCC permissions** (macOS) — every app's camera, microphone, location, screen-recording, and full-disk-access grant/denial, with LLM verdict and auth-status filter.
 
-All sections auto-refresh (30–60 s). Toast notifications + audio alert fire for new malicious/suspicious judgments.
+The first screen (verdict band, action queue, monitor health) sits above these as described in [Screenshots](#screenshots); the panels listed here are the collapsed **Investigate** sections. All sections auto-refresh (30–60 s). Toast notifications + audio alert fire for new malicious/suspicious judgments.
 
 ---
 
