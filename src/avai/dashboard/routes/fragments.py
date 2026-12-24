@@ -659,7 +659,8 @@ class FragmentRoutes:
     """The ``fragments`` blueprint: (path, endpoint, view) per panel."""
 
     ROUTES = (
-        ("/", "index", IndexView),
+        # The panels board owns "/"; the previous page stays reachable here.
+        ("/classic", "index", IndexView),
         ("/fragments/triage", "fragment_triage", TriageFragment),
         ("/fragments/action-queue", "fragment_action_queue", ActionQueueFragment),
         ("/fragments/badges", "fragment_badges", BadgesFragment),
