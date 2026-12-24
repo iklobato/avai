@@ -50,6 +50,14 @@ class TestHostState:
         state = HostVerdict().state(replace(Hosts().quiet(), collectors_failed=ONE))
         assert state is HostState.ATTENTION
 
+    def test_judge_off_is_attention_because_nothing_is_classified(self) -> None:
+        inputs = replace(Hosts().quiet(), judge_on=False)
+        assert HostVerdict().state(inputs) is HostState.ATTENTION
+
+    def test_judge_off_does_not_hide_a_malicious_finding(self) -> None:
+        inputs = replace(Hosts().quiet(), judge_on=False, malicious=ONE)
+        assert HostVerdict().state(inputs) is HostState.RISK
+
     def test_quiet_host_is_safe(self) -> None:
         assert HostVerdict().state(Hosts().quiet()) is HostState.SAFE
 
@@ -92,6 +100,14 @@ class TestHostReason:
     def test_single_failed_collector_is_not_pluralized(self) -> None:
         reason = HostVerdict().reason(replace(Hosts().quiet(), collectors_failed=ONE))
         assert reason == "1 collector failed in the last cycle"
+
+    def test_judge_off_reason(self) -> None:
+        reason = HostVerdict().reason(replace(Hosts().quiet(), judge_on=False))
+        assert reason == "judge is off, findings are not classified"
+
+    def test_failed_collectors_come_before_judge_off(self) -> None:
+        inputs = replace(Hosts().quiet(), judge_on=False, collectors_failed=ONE)
+        assert HostVerdict().reason(inputs) == "1 collector failed in the last cycle"
 
     def test_quiet_host_reason(self) -> None:
         assert HostVerdict().reason(Hosts().quiet()) == "no active threats"
