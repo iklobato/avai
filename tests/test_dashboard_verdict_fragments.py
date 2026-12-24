@@ -178,6 +178,15 @@ class TestTriageVerdict:
         assert "Needs attention" in body
         assert f"risk grade {grade}" in body
 
+    def test_quiet_host_with_the_judge_off_needs_attention(
+        self, tmp_path: Path
+    ) -> None:
+        scenario = Scenario(alive=True, verdicts=(), collectors_failed=0, judge=False)
+        client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)
+        body = client.get("/fragments/triage").data.decode()
+        assert "Needs attention" in body
+        assert "judge is off" in body
+
     def test_quiet_host_shows_protected(self, tmp_path: Path) -> None:
         scenario = Scenario(alive=True, verdicts=(), collectors_failed=0)
         client = SeededDashboard(tmp_path / "seed.db").app_client(scenario)

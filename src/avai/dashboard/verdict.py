@@ -24,16 +24,23 @@ class VerdictInputs:
     suspicious: int
     grade: str | None
     collectors_failed: int
+    judge_on: bool = True
 
 
 class HostVerdict:
     """Risk when the monitor is offline or a finding is malicious; attention
-    for a suspicious finding, a D or F grade or a failed collector."""
+    for a suspicious finding, a D or F grade, a failed collector or the judge
+    being off (nothing is classified, so "no threats" would mean nothing)."""
 
     def state(self, inputs: VerdictInputs) -> HostState:
         if not inputs.alive or inputs.malicious:
             return HostState.RISK
-        if inputs.suspicious or inputs.grade in BAD_GRADES or inputs.collectors_failed:
+        if (
+            inputs.suspicious
+            or inputs.grade in BAD_GRADES
+            or inputs.collectors_failed
+            or not inputs.judge_on
+        ):
             return HostState.ATTENTION
         return HostState.SAFE
 
@@ -49,6 +56,8 @@ class HostVerdict:
             return f"risk grade {inputs.grade}"
         if inputs.collectors_failed:
             return f"{inputs.collectors_failed} {self._plural(inputs.collectors_failed, 'collector')} failed in the last cycle"
+        if not inputs.judge_on:
+            return "judge is off, findings are not classified"
         return "no active threats"
 
     def _plural(self, count: int, noun: str) -> str:
