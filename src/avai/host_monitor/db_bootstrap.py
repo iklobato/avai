@@ -6,6 +6,10 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +133,57 @@ class SchemaMigrationError(AvaiError, RuntimeError):
     schema."""
 
 
+class BootstrapLockTimeout(AvaiError, TimeoutError):
+    """Another process held the bootstrap lock for too long."""
+
+
+class BootstrapLock:
+    """One bootstrap at a time per database file, across processes.
+
+    The monitor and the dashboard both migrate the same SQLite file at
+    start. Retrying on the loser's error is whack-a-mole (alembic_version
+    exists, a version row already moved, a unique key, a schema change);
+    taking turns removes the whole class. The lock is an OS file lock on a
+    sibling file, so a crashed holder frees it by exiting."""
+
+    POLL_SECONDS = 0.1
+    TIMEOUT_SECONDS = 120.0
+    LOCK_FILE_MODE = 0o666
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    @contextmanager
+    def held(self) -> Iterator[None]:
+        fd = os.open(self._path, os.O_RDWR | os.O_CREAT, self.LOCK_FILE_MODE)
+        try:
+            self._acquire(fd)
+            yield
+        finally:
+            os.close(fd)  # closing the descriptor releases the lock
+
+    def _acquire(self, fd: int) -> None:
+        deadline = time.monotonic() + self.TIMEOUT_SECONDS
+        while not self._try_lock(fd):
+            if time.monotonic() > deadline:
+                raise BootstrapLockTimeout(f"could not lock {self._path} in {self.TIMEOUT_SECONDS:.0f}s")
+            time.sleep(self.POLL_SECONDS)
+
+    def _try_lock(self, fd: int) -> bool:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        return True
+
+
 class SchemaBootstrap:
     """Brings the database to the current schema on startup."""
 
@@ -139,20 +194,27 @@ class SchemaBootstrap:
         self._logger = logger
 
     def setup(self) -> None:
+        db_file = self._engine.url.database
+        # An in-memory DB is per-connection: create_all already builds the
+        # head schema and Alembic (on its own connection) would see an empty
+        # DB, so only file DBs get the real upgrade, under the lock.
+        if not db_file or db_file == ":memory:":
+            self._bootstrap(None)
+            return
+        with BootstrapLock(Path(f"{db_file}.bootstrap.lock")).held():
+            self._bootstrap(Path(db_file))
+
+    def _bootstrap(self, db_file: Path | None) -> None:
         # Register the enrichment evidence model on Base.metadata so
         # create_all provisions its table even when the enrichment chain
         # isn't enabled (the dashboard reads from it regardless).
         EnrichmentSchema(Base).model()
         self._create_all()
         ColumnMigration(self._engine, self._logger).add_missing()
-        # An in-memory DB is per-connection: create_all already built the
-        # head schema and Alembic (on its own connection) would see an empty
-        # DB, so only file DBs get the real upgrade.
-        db_file = self._engine.url.database
-        if not db_file or db_file == ":memory:":
+        if db_file is None:
             return
         self._upgrade()
-        DbPermissions().relax(Path(db_file))
+        DbPermissions().relax(db_file)
 
     def _create_all(self) -> None:
         # create_all is not atomic against a second process running the same

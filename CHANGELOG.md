@@ -3,6 +3,12 @@
 All notable changes to **avai** (PyPI: `avai-monitor`, Docker:
 `iklob1/avai`). Versions follow semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+- **The processes collector works on Windows.** It asked psutil for `uids` and `num_fds`, which Windows does not have, so it failed every cycle with `invalid attr names`. Attributes the platform does not define are now left out of the request and read as empty.
+- **The Docker image no longer crashes the dashboard on its first start.** On a new data volume the monitor and the dashboard both migrate the same database, and the loser exited with `table alembic_version already exists`, `expected to match one row`, or a unique-key error; supervisord then restarted it. The two now take turns through a lock file next to the database (`avai.db.bootstrap.lock`; `fcntl` on Linux and macOS, `msvcrt` on Windows). Measured on the image: 4 of 24 fresh starts failed before, 0 of 24 after.
+
 ## [0.10.0] - 2026-10-27
 
 ### Fixed

@@ -47,7 +47,9 @@ class TestInitSentry:
             i for i in integrations if isinstance(i, LoggingIntegration)
         )
         # The event handler fires at WARNING, not just the default ERROR.
-        assert logging_integration._handler.level == logging.WARNING
+        # sentry-sdk 3 renamed the event handler from _handler to _event_handler
+        handler = getattr(logging_integration, "_event_handler", None) or logging_integration._handler
+        assert handler.level == logging.WARNING
 
     def test_sentry_dsn_overrides_bundled_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _clear_env(monkeypatch)

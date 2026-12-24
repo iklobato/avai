@@ -11,18 +11,27 @@ container's startup. These tests pin that behaviour.
 from __future__ import annotations
 
 import logging
-
 import os
 import stat
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
 
 import pytest
 from sqlalchemy import Column, Integer, String, create_engine, inspect, text
 from sqlalchemy.exc import OperationalError
 
-from avai.host_monitor.sink import Sink
+from avai.host_monitor.db_bootstrap import (
+    BootstrapLock,
+    BootstrapLockTimeout,
+    ColumnMigration,
+    DbPermissions,
+    DdlRace,
+)
 from avai.host_monitor.models import Base
-from avai.host_monitor.db_bootstrap import ColumnMigration, DbPermissions, DdlRace
-from pathlib import Path
+from avai.host_monitor.sink import Sink
 
 
 class TestBenignConcurrentDDL:
@@ -121,6 +130,52 @@ class TestSetupTolerance:
             assert {"id", "a", "b"} <= cols
         finally:
             Base.metadata.remove(Base.metadata.tables[table_name])
+
+
+SETUP_THREADS = 8
+HOLD_SECONDS = 0.3
+SHORT_TIMEOUT = 0.2
+
+
+class TestBootstrapLock:
+    def test_concurrent_setups_on_a_fresh_db_do_not_fail(self, tmp_path: Path) -> None:
+        """Regression: the monitor and the dashboard migrating one new DB
+        crashed the loser (alembic_version exists, lost version update,
+        unique key). Eight bootstraps at once must all finish."""
+        db = tmp_path / "t.db"
+        with ThreadPoolExecutor(SETUP_THREADS) as pool:
+            runs = [pool.submit(self._setup, db) for _ in range(SETUP_THREADS)]
+        assert [run.result() for run in runs] == [None] * SETUP_THREADS
+
+    def _setup(self, db: Path) -> None:
+        Sink.create(create_engine(f"sqlite:///{db}")).setup()
+
+    def test_second_holder_waits_for_the_first(self, tmp_path: Path) -> None:
+        order: list[str] = []
+        first_in = threading.Event()
+        lock_path = tmp_path / "t.lock"
+
+        def first() -> None:
+            with BootstrapLock(lock_path).held():
+                first_in.set()
+                time.sleep(HOLD_SECONDS)
+                order.append("first done")
+
+        thread = threading.Thread(target=first)
+        thread.start()
+        first_in.wait()
+        with BootstrapLock(lock_path).held():
+            order.append("second in")
+        thread.join()
+        assert order == ["first done", "second in"]
+
+    def test_lock_times_out_with_its_own_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(BootstrapLock, "TIMEOUT_SECONDS", SHORT_TIMEOUT)
+        holder = ExitStack()
+        holder.enter_context(BootstrapLock(tmp_path / "t.lock").held())
+        with pytest.raises(BootstrapLockTimeout, match="could not lock"):
+            BootstrapLock(tmp_path / "t.lock").held().__enter__()
+        holder.close()
 
 
 class TestRelaxDbPermissions:
